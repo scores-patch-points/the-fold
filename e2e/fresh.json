@@ -1,0 +1,69 @@
+{
+  "about": "Conversations written AFTER the first three rounds of fixes and not run before. Score them once before changing anything for them; once a failure here is fixed this file is a regression set too. Developer-written: not a measure of real use.",
+  "conversations": [
+    { "id": "f-office", "category": "memory", "turns": [
+      { "say": "Priya sent Omar a letter.", "type": "read", "any": [] },
+      { "say": "Who sent Omar a letter?", "any": ["priya"], "handled": true },
+      { "say": "What did Priya send Omar?", "any": ["letter"], "handled": true },
+      { "say": "Who did Priya send the letter to?", "any": ["omar"], "handled": true },
+      { "say": "Did Priya send Omar a letter?", "any": ["yes"], "handled": true }
+    ] },
+    { "id": "f-two", "category": "discourse", "turns": [
+      { "say": "David painted the fence. Elena repaired the roof.", "type": "read", "any": [] },
+      { "say": "What did she repair?", "any": ["roof"], "handled": true },
+      { "say": "Who painted the fence?", "any": ["david"], "handled": true },
+      { "say": "What did he paint?", "any": ["fence"], "handled": true }
+    ] },
+    { "id": "f-and", "category": "discourse", "turns": [
+      { "say": "Hana works in Lisbon. Marco works in Turin.", "type": "read", "any": [] },
+      { "say": "Where does Hana work?", "any": ["lisbon"], "handled": true },
+      { "say": "What about Marco?", "any": ["turin"], "handled": true }
+    ] },
+    { "id": "f-when", "category": "memory", "turns": [
+      { "say": "Sam left on Tuesday.", "type": "read", "any": [] },
+      { "say": "When did Sam leave?", "any": ["tuesday"], "handled": true },
+      { "say": "Who left on Tuesday?", "any": ["sam"], "handled": true }
+    ] },
+    { "id": "f-why", "category": "memory", "turns": [
+      { "say": "Nora stayed home because she was sick.", "type": "read", "any": [] },
+      { "say": "Why did Nora stay home?", "any": ["sick"], "handled": true }
+    ] },
+    { "id": "f-own", "category": "discourse", "turns": [
+      { "say": "I have a dog named Biscuit.", "type": "read", "any": [] },
+      { "say": "What is my dog called?", "any": ["biscuit"], "handled": true },
+      { "say": "I live in Salem.", "type": "read", "any": [] },
+      { "say": "Where do I live?", "any": ["salem"], "handled": true }
+    ] },
+    { "id": "f-ada", "category": "lookup", "turns": [
+      { "say": "Who is Ada Lovelace?", "any": ["math"], "handled": true },
+      { "say": "When was she born?", "any": ["1815"], "handled": true },
+      { "say": "Where did she die?", "any": ["marylebone", "london"], "handled": true },
+      { "say": "Who was her father?", "any": ["byron"], "handled": true },
+      { "say": "When did he die?", "any": ["1824"], "handled": true }
+    ] },
+    { "id": "f-dickens", "category": "lookup", "turns": [
+      { "say": "Who is Charles Dickens?", "any": ["english", "novel", "writer"], "handled": true },
+      { "say": "What did he write?", "any": ["twist", "expectations", "copperfield", "carol", "two cities", "bleak"], "handled": true },
+      { "say": "Who was his wife?", "any": ["catherine"], "handled": true },
+      { "say": "When did she die?", "any": ["1879"], "handled": true }
+    ] },
+    { "id": "f-facts", "category": "lookup", "turns": [
+      { "say": "What is the capital of Japan?", "any": ["tokyo"], "handled": true },
+      { "say": "Who painted the Mona Lisa?", "any": ["leonardo", "vinci"], "handled": true },
+      { "say": "Who discovered penicillin?", "any": ["fleming"], "handled": true },
+      { "say": "How tall is Mount Everest?", "any": ["8,84", "884", "29,0"], "handled": true }
+    ] },
+    { "id": "f-math", "category": "computation", "turns": [
+      { "say": "how much is 250 divided by 4?", "any": ["62.5"], "type": "calculation" },
+      { "say": "and plus 10?", "any": ["72.5"], "type": "calculation" },
+      { "say": "convert 100 fahrenheit to celsius", "any": ["37.7"] },
+      { "say": "what is the square root of 2025?", "any": ["45"] },
+      { "say": "solve 3x + 5 = 20", "any": ["x = 5"] }
+    ] },
+    { "id": "f-honest", "category": "honesty", "turns": [
+      { "say": "What did I eat for breakfast?", "any": ["haven't", "don't know", "only know", "not been told"], "handled": false },
+      { "say": "Will it rain tomorrow?", "any": ["haven't", "don't know", "can't", "couldn't", "not"], "handled": false },
+      { "say": "Write me a poem.", "any": ["can't"], "handled": false }
+    ] }
+  ]
+}
