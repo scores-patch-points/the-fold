@@ -477,14 +477,21 @@ function declarativeOf(rows, wh) {
   // the action: a verb the book uses, else the parser's own VERB, else the first open-class word after the subject
   const verb = after.find((r, i) => i > 0 && S.verbs.has(low(r)) && !["amod", "det", "nummod", "case"].includes(r.deprel))
     || after.find((r, i) => i > 0 && r.upos === "VERB")
-    || after.find((r, i) => i > 0 && !["PROPN", "PRON", "AUX", "DET", "ADP", "PUNCT", "NUM", "CCONJ", "SCONJ", "PART"].includes(r.upos));
-  if (!verb) return null;
+    || after.find((r, i) => i > 0 && S.byKriya?.has?.(low(r)));
+  if (!verb) return null;   // no lexical action after the subject: not an inverted clause ("Who has the book?" is not "Who did …")
   const subj = after.filter((r) => r.id < verb.id), rest = after.filter((r) => r.id > verb.id); if (!subj.length) return null;
   const forms = S.verbForms.get(low(verb)); const bookForm = forms && forms.size ? [...forms].sort((a, b) => b[1] - a[1])[0][0] : verb.form;
   const doSupport = low(aux) === "do";
   const words = [...subj.map((r) => r.form), ...(doSupport ? [] : [aux.form]), doSupport ? bookForm : verb.form, ...rest.map((r) => r.form)];
   return { text: words.join(" ") + ".", verb: low(verb), doSupport, strandedPrep: rest.length && rest[rest.length - 1].upos === "ADP" ? low(rest[rest.length - 1]) : null };
 }
+// DECLARED DERIVATIONS (data, not code): an action that ENTAILS another, with the role mapping and its falsifier.
+// Consulted by answer() only when no frame of the question's own action fills the gap, and the reply says it used one.
+const DERIVATIONS = [
+  { from: ["give", "hand", "send", "lend"], to: ["have", "has", "hold", "own"], map: { sampradāna: "kartṛ", karman: "karman", kartṛ: "apādāna" },
+    note: "give ⇒ have: the recipient now holds the thing (falsifier: “gave away” leaves no holder)" },
+];
+
 async function readQuestion(q) {
   parser ??= await (await K("native/reading.js")).rowsOfFor(lang);
   const asked = parser.rowsOf(q) ?? [];
@@ -608,15 +615,27 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
   out.loose = [];
   if (!kept.some(({ f }) => hasGap(f))) { const strictSet = new Set(kept.map((x) => x.f)); out.loose = pass(false).filter(({ f }) => !strictSet.has(f) && hasGap(f)).slice(0, 5).map(({ f }) => ({ order: f.order, kriya: f.kriya, chapter: f.span ? chapterAt(f.span[0]) : null, sentence: clip(f.span), at: f.span?.[0] ?? null, address: address(f.span) })); }
   out.matching = "the question's participants in the same roles (agent and patient swap across voices)";
-  for (const { f, viaSynonym } of kept) {
+  // DECLARED DERIVATIONS: give ⇒ have (recipient holds the thing). Only when the question's own action fills nothing.
+  if (!kept.some(({ f }) => hasGap(f))) {
+    for (const d of DERIVATIONS) {
+      if (!d.to.includes(Q.kriya)) continue;
+      const src = [];
+      for (const k of d.from) for (const f of S.byKriya.get(k) ?? []) src.push({ f, viaSynonym: false, derived: d, labelOf: (g) => d.map[g.label] ?? g.label });
+      const ok = src.filter(({ f, labelOf }) => Q.filled.every((w) => f.roles.some((g) => labelOf(g) === w.label && FM(w, g))));
+      const withGap = ok.filter(({ f, labelOf }) => !Q.gap || f.roles.some((g) => Q.gap.includes(labelOf(g))));
+      if (withGap.length) { kept = withGap; break; }
+    }
+  }
+  for (const { f, viaSynonym, derived, labelOf } of kept) {
+    const lab = labelOf ?? ((g) => g.label);
     const sameRole = Q.filled.filter((w) => f.roles.some((g) => FM(w, g) && roleOk(w, g, f))).length;
     // AN ANSWER NEVER REPEATS WHAT THE QUESTION ALREADY NAMES (non-English only, 2026-11-29): a parser that tags the question word as the subject ("Was gab Maria Peter?", German) makes the agent the asked role, and the
     // frame's agent is then "Maria", a participant the question itself holds. That was answered WRONG; with the guard it is a typed gap (no filler left). English keeps its own path unchanged.
-    const asked = gapSet ? f.roles.filter((g) => gapSet.has(g.label) || (g.contested ?? []).some((c) => gapSet.has(c))) : [];
+    const asked = gapSet ? f.roles.filter((g) => gapSet.has(lab(g)) || (g.contested ?? []).some((c) => gapSet.has(c))) : [];
     const fillers = lang === "eng" ? asked : asked.filter((g) => !Q.filled.some((w) => fillerMatches(w, g)));
     const pronounOnly = fillers.length > 0 && fillers.every((g) => g.pron);
     const used = new Set(fillers.map((g) => g.node));
-    const hit = { order: f.order, kriya: f.kriya, viaSynonym, voice: f.voice, sameRole, chapter: f.span ? chapterAt(f.span[0]) : null, sentence: clip(f.span), address: address(f.span), at: f.span?.[0] ?? null,
+    const hit = { order: f.order, kriya: f.kriya, viaSynonym, voice: f.voice, ...(derived ? { derived: { from: derived.from, to: derived.to, note: derived.note } } : {}), sameRole, chapter: f.span ? chapterAt(f.span[0]) : null, sentence: clip(f.span), address: address(f.span), at: f.span?.[0] ?? null,
       roles: f.roles.map((g) => ({ label: g.label, en: EN[g.label] ?? g.label, text: clip(g.span, 120), contested: g.contested, answer: used.has(g.node) })) };
     if (fillers.length) out.answers.push({ ...hit, pronounOnly, answer: fillers.map((g) => ({ text: clip(g.span, 160), label: g.label, contested: g.contested ?? null, node: g.node, pron: !!g.pron, address: address(g.span), at: g.span?.[0] ?? null, ...(g.pron ? { note: "a pronoun: its referent is not resolved (no cast in this read yet)" } : {}) })) });
     else if (!Q.gap) out.answers.push({ ...hit, answer: [], confirms: true });
