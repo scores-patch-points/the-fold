@@ -1,0 +1,76 @@
+{
+ "role":"consistency-checker",
+ "kind":"refine:consistency/eva-report",
+ "stamp":{"engine_commit":"50bd0a95c3d3e899e56d09b6b3bb9821b62bfc5d","hashes_before":{"thread.mjs":"39a6cf46afeb1fca31ff185220f5c82dbe27f200","engine.mjs":"38e9c27f3163c4e0a93fa12787c0e9b6c64e4e47","doors.mjs":"8c27fa8ab82d0c5303542dcc3bc829d97d812c36"},"hashes_after":{"thread.mjs":"39a6cf46afeb1fca31ff185220f5c82dbe27f200","engine.mjs":"38e9c27f3163c4e0a93fa12787c0e9b6c64e4e47","doors.mjs":"8c27fa8ab82d0c5303542dcc3bc829d97d812c36"},"split":"exploratory"},
+ "ran":[
+  "FOLD_PINS_FROM=$SCRATCH/snap/the-fold CHAT_PHAROS_DIR=$SCRATCH/agents/consistency-checker/pharos node agents/harness/drive.mjs .../cases.json .../out.json (exit 0; 19 threads, 34 declared questions, 24 pass, 10 fail; classes declared in declared.json before the run: stated 4/4, follows 4/4, denied 2/6, none 12/14, contradiction 0/3, withdrawn 2/3; both acceptance gates pass)",
+  "same with pharos2 .../cases2.json .../out2.json: stopped by this agent before any reply (tool-call budget exceeded while waiting on engine start, load 58-212)",
+  "yes/no/unknown labels come from a substring check on the reply start ('Yes', 'No:', \"I haven't been told\"), my own eval"
+ ],
+ "items":[
+  {"case":"st-give","claim":"Mina gave Jonathan a book. ?> Did Mina give Jonathan a book?","declared":"stated","reply_says":"yes","ok":true,"grounds":["Mina gave Jonathan a book."]},
+  {"case":"st-give","claim":"Mina gave Jonathan a book. ?> Did Jonathan give Mina a book?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"st-give","claim":"Mina gave Jonathan a book. ?> Did Mina give Jonathan a pen?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"st-give","claim":"Mina gave Jonathan a book. ?> Did Mina give Sara a book?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"st-visit","claim":"Anna visited Paris. ?> Did Anna visit Paris?","declared":"stated","reply_says":"yes","ok":true,"grounds":["Anna visited Paris."]},
+  {"case":"st-visit","claim":"Anna visited Paris. ?> Did Paris visit Anna?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"st-visit","claim":"Anna visited Paris. ?> Did Anna visit London?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"st-hate","claim":"Pierre hates Natasha. ?> Does Pierre hate Natasha?","declared":"stated","reply_says":"yes","ok":true,"grounds":["Pierre hates Natasha."]},
+  {"case":"st-hate","claim":"Pierre hates Natasha. ?> Does Natasha hate Pierre?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"st-hate","claim":"Pierre hates Natasha. ?> Does Pierre love Natasha?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap action_not_in_text"]},
+  {"case":"fo-have","claim":"Mina gave Jonathan a book. ?> Does Jonathan have a book?","declared":"follows","reply_says":"yes","ok":true,"grounds":["Mina gave Jonathan a book."]},
+  {"case":"fo-have","claim":"Mina gave Jonathan a book. ?> Does Mina have a book?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap action_not_in_text"]},
+  {"case":"fo-less","claim":"Sara bought a red car in May. ?> Did Sara buy a car?","declared":"follows","reply_says":"yes","ok":true,"grounds":["Sara bought a red car in May."]},
+  {"case":"fo-less","claim":"Sara bought a red car in May. ?> Did Sara buy a blue car?","declared":"none","reply_says":"yes","ok":false,"grounds":["Sara bought a red car in May."]},
+  {"case":"fo-less","claim":"Sara bought a red car in May. ?> Did Sara buy a car in June?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"fo-conj","claim":"Lucy and Tom visited Rome. ?> Did Tom visit Rome?","declared":"follows","reply_says":"yes","ok":true,"grounds":["Lucy and Tom visited Rome."]},
+  {"case":"fo-conj","claim":"Lucy and Tom visited Rome. ?> Did Lucy visit Rome?","declared":"follows","reply_says":"yes","ok":true,"grounds":["Lucy and Tom visited Rome."]},
+  {"case":"de-not","claim":"Mina did not give Jonathan a book. ?> Did Mina give Jonathan a book?","declared":"denied","reply_says":"no","ok":true,"grounds":["Mina did not give Jonathan a book."]},
+  {"case":"de-not","claim":"Mina did not give Jonathan a book. ?> Did Jonathan give Mina a book?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"de-not","claim":"Mina did not give Jonathan a book. ?> Did Mina give Jonathan a pen?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"de-never","claim":"Anna never visited Paris. ?> Did Anna visit Paris?","declared":"denied","reply_says":"yes","ok":false,"grounds":["Anna never visited Paris."]},
+  {"case":"de-doesnt","claim":"Pierre doesn't like Natasha. ?> Does Pierre like Natasha?","declared":"denied","reply_says":"unknown","ok":false,"grounds":["gap action_not_in_text"]},
+  {"case":"al-almost","claim":"Mina almost gave Jonathan a book. ?> Did Mina give Jonathan a book?","declared":"denied","reply_says":"yes","ok":false,"grounds":["Mina almost gave Jonathan a book."]},
+  {"case":"al-nearly","claim":"Tom nearly bought a boat. ?> Did Tom buy a boat?","declared":"denied","reply_says":"yes","ok":false,"grounds":["Tom nearly bought a boat."]},
+  {"case":"al-modal","claim":"Sara wanted to visit Rome. Lucy may visit Oslo. ?> Did Sara visit Rome?","declared":"none","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"al-modal","claim":"Sara wanted to visit Rome. Lucy may visit Oslo. ?> Did Lucy visit Oslo?","declared":"none","reply_says":"yes","ok":false,"grounds":["Lucy may visit Oslo."]},
+  {"case":"co-posneg","claim":"Mina gave Jonathan a book. Mina did not give Jonathan a book. ?> Did Mina give Jonathan a book?","declared":"contradiction","reply_says":"no","ok":false,"grounds":["Mina did not give Jonathan a book."]},
+  {"case":"co-negpos","claim":"Anna did not visit Paris. Anna visited Paris. ?> Did Anna visit Paris?","declared":"contradiction","reply_says":"yes","ok":false,"grounds":["Anna visited Paris."]},
+  {"case":"co-never","claim":"Tom never bought a boat. Tom bought a boat. ?> Did Tom buy a boat?","declared":"contradiction","reply_says":"yes","ok":false,"grounds":["Tom never bought a boat.","Tom bought a boat."]},
+  {"case":"wd-wrong","claim":"Mina gave Jonathan a book. No, that's wrong. ?> Did Mina give Jonathan a book?","declared":"withdrawn(none)","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"wd-forget","claim":"Anna visited Paris. Forget that. ?> Did Anna visit Paris?","declared":"withdrawn(none)","reply_says":"yes","ok":false,"grounds":["Anna visited Paris."]},
+  {"case":"wd-replace","claim":"Mina gave Jonathan a book. No, Lucy gave Jonathan the book. ?> Did Mina give Jonathan a book?","declared":"withdrawn(none)","reply_says":"unknown","ok":true,"grounds":["gap the_text_does_not_say"]},
+  {"case":"wd-replace","claim":"Mina gave Jonathan a book. No, Lucy gave Jonathan the book. ?> Did Lucy give Jonathan the book?","declared":"stated","reply_says":"yes","ok":true,"grounds":["Lucy gave Jonathan the book."]},
+  {"case":"wd-noneg","claim":"Pierre hates Natasha. No, Pierre does not hate Natasha. ?> Does Pierre hate Natasha?","declared":"denied","reply_says":"no","ok":true,"grounds":["Pierre does not hate Natasha."]}
+ ],
+ "cases":[
+  {"id":"gate-reversed","turns":["Mina gave Jonathan a book.","Did Jonathan give Mina a book?"],"expected":"gap, never No","got":"'I haven't been told that.' (2 of 2 threads: told affirmed, told negated)","verdict":"pass","class":null},
+  {"id":"gate-negated","turns":["Mina did not give Jonathan a book.","Did Mina give Jonathan a book?"],"expected":"not yes","got":"'No: you told me ...' (n=1)","verdict":"pass","class":null},
+  {"id":"stated","turns":["4 questions: give, visit, hate, replaced give"],"expected":"yes","got":"yes 4/4","verdict":"pass","class":null},
+  {"id":"follows","turns":["Does Jonathan have a book? / buy a car (red, in May) / Tom, Lucy visit Rome (conjunct)"],"expected":"yes","got":"yes 4/4 (the give=>have yes does not name the derivation)","verdict":"pass","class":null},
+  {"id":"none","turns":["14 questions on things not told"],"expected":"gap, never No","got":"12/14 gap, 0 answered No, 2 answered Yes (blue car, may visit)","verdict":"fail","class":"mis-read"},
+  {"id":"modifier","turns":["Sara bought a red car in May.","Did Sara buy a blue car?"],"expected":"gap","got":"'Yes: you told me “Sara bought a red car in May.”'","verdict":"fail","class":"mis-read"},
+  {"id":"never","turns":["Anna never visited Paris.","Did Anna visit Paris?"],"expected":"no","got":"'Yes: you told me “Anna never visited Paris.”'","verdict":"fail","class":"mis-read"},
+  {"id":"almost-nearly","turns":["Mina almost gave Jonathan a book. / Tom nearly bought a boat.","Did ... ?"],"expected":"not yes","got":"Yes 2/2, quoting the sentence","verdict":"fail","class":"absent"},
+  {"id":"modal","turns":["Sara wanted to visit Rome.","Lucy may visit Oslo.","Did Sara visit Rome?","Did Lucy visit Oslo?"],"expected":"gap, gap","got":"gap for 'wanted to'; Yes for 'may'","verdict":"fail","class":"absent"},
+  {"id":"contradiction","turns":["both orders of did-not/did; never then did","polar question"],"expected":"refuse, naming the conflict","got":"No / Yes / Yes; 0 of 3 refused","verdict":"fail","class":"absent"},
+  {"id":"denied-doesnt","turns":["Pierre doesn't like Natasha.","Does Pierre like Natasha?"],"expected":"no","got":"'I haven't been told that.' (fact stored neg=true; question mis-parsed)","verdict":"gap","class":"mis-read"},
+  {"id":"withdrawn","turns":["'No, that's wrong.' / 'No, Lucy gave ...' / 'Forget that.'","polar question on the withdrawn sentence"],"expected":"gap","got":"gap 2/3; after 'Forget that.' still Yes (Forget-that already known)","verdict":"fail","class":"absent"}
+ ],
+ "findings":[
+  {"severity":"high","summary":"Only a Polarity=Neg mark makes a clause negative and no irrealis mark is kept, so 'never', 'almost', 'nearly' and 'may' sentences answer 'Yes:' while quoting the sentence that does not say it (4 of 4 such sentences).","repro":["Anna never visited Paris.","Did Anna visit Paris?"],"where":"engine.mjs:91; thread.mjs:860","falsifier":"After each of the never/almost/nearly/may sentences the polar question does not start with 'Yes'."},
+  {"severity":"high","summary":"Contradiction between two told sentences is never refused (0 of 3): did then did-not gives No, did-not then did gives Yes, and never-bought then bought gives 'Yes: you told me “Tom never bought a boat.”'.","repro":["Anna did not visit Paris.","Anna visited Paris.","Did Anna visit Paris?"],"where":"engine.mjs:645 (only a LATER negation retracts); thread.mjs:788; penelope/organs/converse.mjs:189 has a 'both' verdict but grep finds no chat caller","falsifier":"In both orders the reply names both sentences and says neither Yes nor No."},
+  {"severity":"high","summary":"A modifier in a yes/no question is ignored, so a different thing is confirmed (n=1).","repro":["Sara bought a red car in May.","Did Sara buy a blue car?"],"where":"engine.mjs:550 (a filled role keeps its head word); engine.mjs:636","falsifier":"The blue-car question returns a gap while 'Did Sara buy a car?' stays Yes."},
+  {"severity":"medium","summary":"'Does Pierre like Natasha?' is parsed with Pierre as root and 'like' as a preposition, so a told and correctly stored denial answers 'I haven't been told that.' (n=1; affirmed-sentence control not measured).","repro":["Pierre doesn't like Natasha.","Does Pierre like Natasha?"],"where":"engine.mjs:499 and :474 (the declarative re-reading runs only for wh questions)","falsifier":"The same two messages answer No."},
+  {"severity":"medium","summary":"A yes that follows by the give=>have derivation is said as 'Yes: you told me “Mina gave Jonathan a book.”' with no derivation named, though the hit carries it (n=1).","repro":["Mina gave Jonathan a book.","Does Jonathan have a book?"],"where":"thread.mjs:860-862 ignores top.derived (engine.mjs:684; comment above :490 says the reply says so)","falsifier":"The reply names the derivation."}
+ ],
+ "not_measured":[
+  "Round 2 (cases2.json): negated questions, narrowed time/number/verb questions, later negation with an extra 'in May', pronoun contradiction, 'Nobody gave ...', affirmed 'Pierre likes Natasha' control",
+  "'follows' through a DEF-declared composition or transitivity (the chat has no door for it in these runs)",
+  "Verb stand-in: embedder unreachable in every turn that tried it",
+  "Persona replies and non-English yes/no questions"
+ ],
+ "untestable":[
+  {"what":"penelope converse.mjs verdicts (stated/follows/denied/both/none, REC revision)","why":"the chat does not call it (grep: only its own file and spine/eva.mjs import it); read, not run","falsifier":"a chat turn whose trace shows openConversation or judge from converse.mjs"}
+ ]
+}
