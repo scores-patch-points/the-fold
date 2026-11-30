@@ -77,7 +77,7 @@ async function ingest(text, read, { chapters = [], timing = {} } = {}) {
     for (const [label, ids] of Object.entries(f.roles)) for (const id of ids) {
       const q = rowOfNode(id); if (!q?.row) continue;
       const sub = []; const st = [q.row]; while (st.length) { const x = st.pop(); sub.push(x); for (const c of kids.get(x.id) ?? []) st.push(c); }
-      const names = sub.filter((x) => x.upos === "PROPN").map((x) => fold(x.form));
+      const names = sub.filter((x) => x.upos === "PROPN" && x.deprel !== "nmod:poss").map((x) => fold(x.form));
       roles.push({ label, contested: q.row.karakaContested ?? null, head: fold(q.row.lemma ?? q.row.form), form: q.row.form, names, pron: q.row.upos === "PRON", node: id, span: S.nodeSpan.get(id) ?? null });
     }
     const kriya = (k.row.lemma ?? k.row.form).toLowerCase();
@@ -449,7 +449,7 @@ async function textProfile(text) {
   for (const v of rows) {
     const ps = (kids.get(v.id) ?? []).filter((c) => PART.has(c.panini));
     if (!ps.length && v.head !== 0) continue;
-    const part = ps.map((c) => { const sub = []; const st = [c]; while (st.length) { const x = st.pop(); sub.push(x); for (const y of kids.get(x.id) ?? []) st.push(y); } const names = sub.filter((x) => x.upos === "PROPN"); return { label: c.panini, en: EN[c.panini] ?? c.panini, text: sub.sort((a, b) => a.id - b.id).map((x) => x.form).join(" "), head: fold(c.lemma ?? c.form), names: names.map((x) => fold(x.form)), word: names.length ? names[0].form : (c.lemma ?? c.form) }; });
+    const part = ps.map((c) => { const sub = []; const st = [c]; while (st.length) { const x = st.pop(); sub.push(x); for (const y of kids.get(x.id) ?? []) st.push(y); } const names = sub.filter((x) => x.upos === "PROPN" && x.deprel !== "nmod:poss"); return { label: c.panini, en: EN[c.panini] ?? c.panini, text: sub.sort((a, b) => a.id - b.id).map((x) => x.form).join(" "), head: fold(c.lemma ?? c.form), names: names.map((x) => fold(x.form)), word: names.length ? names[0].form : (c.lemma ?? c.form) }; });
     const kriya = (v.lemma ?? v.form).toLowerCase();
     // where the book says the same: the action with at least one of these participants in the same role
     const echoes = (S.byKriya.get(kriya) ?? []).map((f) => ({ f, shared: part.filter((w) => f.roles.some((g) => g.label === w.label && (w.names.length ? w.names.some((n) => g.names.includes(n)) : g.head === w.head))).length })).filter((x) => x.shared > 0).sort((a, b) => b.shared - a.shared || a.f.order - b.f.order).slice(0, 6)
@@ -547,7 +547,7 @@ async function readQuestion(q) {
     if (!PART.has(c.panini) && c.deprel !== "nsubj" && c.deprel !== "obj") continue;
     const sub = []; const st = [c]; while (st.length) { const x = st.pop(); sub.push(x); for (const y of kids.get(x.id) ?? []) st.push(y); }
     if (sub.some(isWh)) continue;
-    filled.push({ label: c.panini, head: fold(low(c)), form: c.form, pron: c.upos === "PRON", names: sub.filter((x) => x.upos === "PROPN").map((x) => fold(x.form)) });
+    filled.push({ label: c.panini, head: fold(low(c)), form: c.form, pron: c.upos === "PRON", names: sub.filter((x) => x.upos === "PROPN" && x.deprel !== "nmod:poss").map((x) => fold(x.form)) });
   }
   const passive = !!kriya && (kids.get(kriya.id) ?? []).some((c) => c.deprel === "aux:pass" || c.deprel === "nsubj:pass");
   return { passive, declarative: decl?.text ?? null, asked: asked.map((r) => r.form).join(" "), rows: rows.map((r) => ({ id: r.id, form: r.form, lemma: r.lemma, upos: r.upos, deprel: r.deprel, head: r.head, panini: r.panini, contested: r.karakaContested ?? null })), wh: (wh ?? wh0)?.form ?? null, kriya: kriya ? low(kriya) : null, kriyaForm: kriya?.form ?? null, copular, gap, gapVia, filled, words: rows.filter((r) => ["NOUN", "PROPN", "VERB", "ADJ"].includes(r.upos)).map((r) => ({ form: r.form, lemma: low(r), upos: r.upos })) };
