@@ -1,0 +1,7 @@
+[
+  { "id": "tolstoy-death", "turns": ["/wiki Leo Tolstoy", "When did Leo Tolstoy die?", "When did he die?"] },
+  { "id": "nineteen-ten", "turns": ["Leo Tolstoy died in nineteen ten.", "When did Leo Tolstoy die?", "Where did Leo Tolstoy die?"] },
+  { "id": "possessive", "turns": ["Tolstoy's children lived at Yasnaya Polyana.", "Where did Tolstoy's children live?", "Where did Tolstoy live?"] },
+  { "id": "give-to", "turns": ["Mina gave Jonathan a book.", { "say": "Who did she give a book to?", "disclose": true }, "Who has the book?", "Did Jonathan give Mina a book?"] },
+  { "id": "give-two-people", "turns": ["Mina gave Jonathan a book.", "Sara watched them.", "Who did she give a book to?"] }
+]
