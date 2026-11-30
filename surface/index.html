@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>The Fold · Chat</title>
+<link rel="icon" type="image/svg+xml" href="/brand/favicon/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon/favicon-32.png">
+<link rel="apple-touch-icon" href="/brand/app-icon/the-fold-app-icon-dark-180.png">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/fold.css">
+<link rel="stylesheet" href="/surface.css">
+</head>
+<body>
+<div class="app" id="app">
+  <div class="nav" id="nav">
+  <nav class="rail" aria-label="Primary">
+    <button type="button" id="railToggle" title="Toggle sidebar" aria-label="Toggle sidebar" class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+    </button>
+    <div class="divider"></div>
+    <button type="button" id="railSearch" title="Search chats" aria-label="Search chats">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </button>
+    <div class="sp"></div>
+    <button type="button" id="railTheme" title="Light or dark" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+    <div class="avatar" title="The Fold" aria-hidden="true">F</div>
+  </nav>
+
+  <aside class="side" id="side" aria-label="Chats">
+    <div class="side-head">
+      <div class="side-brand" title="The Fold">
+        <span class="mark brandmark" aria-hidden="true"><img class="lt" src="/brand/mark/the-fold-mark-light.svg" alt=""><img class="dk" src="/brand/mark/the-fold-mark-dark.svg" alt=""></span>
+        <span class="name">The Fold</span>
+      </div>
+      <button type="button" class="side-collapse" id="sideCollapse" title="Hide sidebar" aria-label="Hide sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><line x1="9" y1="6" x2="15" y2="12"/><line x1="15" y1="12" x2="9" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="side-actions">
+      <button type="button" id="sideNewChat" class="newchat" title="New chat" aria-label="New chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        New chat
+      </button>
+    </div>
+    <div class="side-search" id="sideSearch">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="search" id="chatSearch" placeholder="Search chats…" autocomplete="off" spellcheck="false" aria-label="Search chats">
+    </div>
+    <div class="side-scroll">
+      <div class="sec">
+        <div class="sec-head"><span>Chats</span></div>
+        <div class="sec-body" id="chats"></div>
+      </div>
+    </div>
+  </aside>
+  </div>
+  <div class="scrim" id="scrim"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button type="button" class="iconbtn navbtn" id="topMenu" title="Open chats and menu" aria-label="Open chats and menu" aria-controls="nav" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+      </button>
+      <div class="topchat" id="topChat" hidden></div>
+      <div class="sp"></div>
+      <button type="button" class="iconbtn" id="topNew" title="New chat" aria-label="New chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+      </button>
+    </header>
+
+    <div class="welcome" id="welcome">
+      <span class="mark brandmark" aria-hidden="true"><img class="lt" src="/brand/mark/the-fold-mark-light.svg" alt=""><img class="dk" src="/brand/mark/the-fold-mark-dark.svg" alt=""></span>
+      <h1>What can I help with?</h1>
+      <p>Tell me things and ask about them. When the thread doesn’t say, I look it up and show where it came from.</p>
+    </div>
+    <section class="thread" id="thread" hidden aria-label="Conversation"><div class="col" id="threadCol"></div></section>
+    <div class="stage" id="stage" role="status" aria-live="polite"></div>
+
+    <div class="composer-wrap" id="composerWrap">
+      <div class="closed-note" id="closedNote" role="note" hidden><span>This chat is closed: the fold holds one conversation at a time.</span> <button type="button" id="closedNew">Start a new chat</button></div>
+      <div class="waiting" id="waiting" role="status" aria-live="polite" hidden></div>
+      <form class="composer" id="composer">
+        <textarea id="input" rows="1" dir="auto" placeholder="Message the fold" aria-label="Message the fold"></textarea>
+        <div class="tools">
+          <button type="button" class="cbtn" id="attach" title="Attach a text file: the fold reads it into the thread" aria-label="Attach a text file">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21.4 11.05l-9.19 9.19a5 5 0 0 1-7.07-7.07l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </button>
+          <input type="file" id="file" accept=".txt,.md,text/plain,text/markdown" hidden>
+          <select id="persona" class="persona-for" aria-label="Persona for this message" title="Answer this one message as a persona: it changes only answers about “you” (a simulation, no model)"></select>
+          <div class="sp"></div>
+          <button type="submit" class="cbtn send" id="send" title="Send" aria-label="Send">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>
+          </button>
+        </div>
+      </form>
+    </div>
+    <footer class="footer" id="footer" hidden><span class="f-loaded" id="fLoaded" data-kind="off" role="status" aria-live="polite"><span class="f-dot" aria-hidden="true">○</span><span class="f-text" id="fText"></span></span></footer>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script type="module" src="/fold.js"></script>
+</body>
+</html>
