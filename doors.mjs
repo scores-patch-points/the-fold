@@ -12,6 +12,7 @@
 // enters the thread as a GIVEN sentence (door "given": said by the giver, not by the user) or as a candidate that janus lints.
 import { weaveOne } from "./record.mjs";
 import { kinRuleOf } from "./janus-lint.mjs";
+import { given, kept } from "./givens.mjs";
 
 const UA = "khora-chat/0.1 (read-only research doors)";
 const CACHE = new Map(), TTL = 10 * 60e3, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,6 +38,7 @@ export async function fetchJson(url, ms = 8000, { retries = 2 } = {}) {
 export const WIKIDATA = Object.freeze({
   api: "https://www.wikidata.org/w/api.php", page: "https://www.wikidata.org/wiki/",
   sex: Object.freeze({ Q6581072: "female", Q6581097: "male" }), sexProperty: "P21",
+  life: Object.freeze({ birth: Object.freeze({ when: "P569", where: "P19" }), death: Object.freeze({ when: "P570", where: "P20" }), writing: Object.freeze({ what: "P800" }) }),
   property: Object.freeze({ spouse_of: Object.freeze({ any: ["P26"] }), sibling_of: Object.freeze({ any: ["P3373"] }), parent: Object.freeze({ female: ["P25"], male: ["P22"], any: ["P22", "P25"] }), child: Object.freeze({ any: ["P40"] }) }),
 });
 const propertiesFor = (rule) => rule.rel === "parent_of" ? (rule.end === "a" ? (WIKIDATA.property.parent[rule.sex ?? "any"] ?? WIKIDATA.property.parent.any) : WIKIDATA.property.child.any) : (WIKIDATA.property[rule.rel]?.any ?? []);
@@ -45,20 +47,21 @@ const claimIds = (claims, p) => (claims?.[p] ?? []).map((c) => c.mainsnak?.datav
 const q = (o) => new URLSearchParams(o).toString();
 
 /** makeDoors({ know, janus, now, getJson, calculate, rowsOf, sentences }) -> { list, get, fillers, call } */
-export function makeDoors({ know = null, janus = null, now = () => new Date(), getJson = fetchJson, calculate, rowsOf, sentences, threadId = "thread", log = null, reason = false, hunt = false } = {}) {
+export function makeDoors({ corpus = null, know = null, janus = null, now = () => new Date(), getJson = fetchJson, calculate, compute = null, rowsOf, sentences, threadId = "thread", log = null, reason = false, hunt = false } = {}) {
   const net = (why) => (know ? { on: true } : { on: false, why: why ?? "the givers are not available in this process" });
   const defs = [
     { name: "clock", about: "the date and the time now", usage: "/clock [day | time | date]", example: "What day is it?", fills: ["time_of_now"], needs: "none", status: () => ({ on: true }),
       async run({ args }) { const d = now(), w = String(args ?? "").trim().toLowerCase();
         const text = w === "day" ? `Today is ${d.toLocaleDateString("en-US", { weekday: "long" })}.` : w === "time" ? `It is ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.` : `The date is ${d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}, and it is ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`;
-        return { ok: true, text, cites: [{ label: "the clock" }] }; } },
-    { name: "calc", about: "arithmetic, read by the reader (no eval)", usage: "/calc 15 % of 80", example: "What is 15% of 80?", fills: ["value_of_expression"], needs: "none", status: () => ({ on: !!calculate }),
-      async run({ args }) { const c = calculate(rowsOf(String(args ?? ""))); if (!c) return { ok: false, gap: "not_arithmetic", text: "That isn't arithmetic I can read." }; if (c.error) return { ok: false, gap: "arithmetic_error", text: `That's a ${c.error}, so there is no answer.` };
+        return { ok: true, text, cites: [given("this computer's clock", { quote: d.toString() })] }; } },
+    { name: "calc", about: "arithmetic, units, powers, roots and statistics (mathjs), else the reader's four operations", usage: "/calc 15 % of 80", example: "What is 15% of 80?", fills: ["value_of_expression"], needs: "none", status: () => ({ on: !!calculate }),
+      async run({ args }) { const m = compute?.(String(args ?? "")); if (m) return { ok: true, text: `${m.display}.`, cites: [{ label: m.by }] }; const c = calculate(rowsOf(String(args ?? ""))); if (!c) return { ok: false, gap: "not_arithmetic", text: "That isn't arithmetic I can read." }; if (c.error) return { ok: false, gap: "arithmetic_error", text: `That's a ${c.error}, so there is no answer.` };
         return { ok: true, text: `${c.value.toLocaleString("en-US", { maximumFractionDigits: 9 })}.`, cites: [{ label: "arithmetic" }] }; } },
-    { name: "define", about: "what a word means (the dictionary and the hyperlexicon)", usage: "/define <word>", example: "What does “dog” mean?", working: (a) => `Looking up “${a}” in the dictionary…`, fills: ["definition_of_word"], needs: "givers", status: () => net(),
+    { name: "define", about: "what a word means, as English Wiktionary gives it", usage: "/define <word>", example: "What does “dog” mean?", working: (a) => `Looking up “${a}” in the dictionary…`, fills: ["definition_of_word"], needs: "givers", status: () => net(),
       async run({ args }) { const w = String(args ?? "").trim().toLowerCase(); if (!w) return { ok: false, gap: "needs_argument", text: "Define which word?" };
         const d = await know.lookup(w); if (!d?.primary) return { ok: false, gap: "no_definition", text: `No giver I can reach defines “${w}”.` };
-        return { ok: true, text: `${w[0].toUpperCase()}${w.slice(1)}: ${d.primary.trim().endsWith(".") ? d.primary.trim().slice(0, -1) : d.primary.trim()}.`, cites: [{ label: "the dictionary (kaikki)" }] }; } },
+        let sense = d.primary.trim(); while (sense.endsWith(".") || sense.endsWith(":")) sense = sense.slice(0, -1).trim();
+        return { ok: true, text: `${w[0].toUpperCase()}${w.slice(1)}${d.source?.pos ? ` (${d.source.pos})` : ""}: ${sense}.`, cites: [given(d.source?.label ?? "English Wiktionary", { id: `${w}${d.source?.pos ? ` (${d.source.pos})` : ""}`, url: d.source?.url ?? null, quote: d.primary })] }; } },
     { name: "person", about: "who a well-known person is (Wikidata), and make them someone the thread can point to", usage: "/person <name>", example: "Who is Leo Tolstoy?", working: (a) => `Looking up ${a} on Wikidata…`, fills: ["unknown_referent"], needs: "network", status: () => net(),
       async run({ args }, host) { const name = String(args ?? "").trim(); if (!name) return { ok: false, gap: "needs_argument", text: "Which person?" };
         const e = await know.person(name.toLowerCase()); if (!e?.description) return { ok: false, gap: "no_such_person", text: `Wikidata knows no person called “${name}”.` };
@@ -67,7 +70,7 @@ export function makeDoors({ know = null, janus = null, now = () => new Date(), g
         if (!want.every((w) => have.has(w))) return { ok: false, gap: "no_such_person", text: `Wikidata has no person called exactly “${name}”; the closest it found is ${e.label} (${e.description}).`, data: { closest: e.label } };
         const line = `${e.label ?? name}: ${e.description}.`;
         host.setQid([e.label, name, ...String(e.label ?? "").split(" ")], e.id);
-        return { ok: true, text: line, introduce: { text: line, source: "Wikidata" }, cites: [{ label: "Wikidata", id: e.id, url: e.id ? `${WIKIDATA.page}${e.id}` : null }], data: { id: e.id, label: e.label } }; } },
+        return { ok: true, text: line, introduce: { text: line, source: "Wikidata" }, cites: [given("Wikidata", { id: e.id, url: e.id ? `${WIKIDATA.page}${e.id}` : null, quote: line })], data: { id: e.id, label: e.label } }; } },
     { name: "wiki", about: "read the opening of a Wikipedia article into the thread (as Wikipedia's words), so questions can be answered from it with its sentences", usage: "/wiki <title>", example: "Tell me about Lethal Weapon", working: (a) => `Reading Wikipedia's article on ${a}…`, fills: ["unknown_referent"], needs: "network", status: () => net(),
       async run({ args }, host) { const title = String(args ?? "").trim(); if (!title) return { ok: false, gap: "needs_argument", text: "Which article?" };
         const j = await getJson(`https://en.wikipedia.org/w/api.php?${q({ action: "query", prop: "extracts", explaintext: "1", redirects: "1", titles: title, format: "json", origin: "*" })}`);
@@ -98,12 +101,39 @@ export function makeDoors({ know = null, janus = null, now = () => new Date(), g
         const props = propertiesFor(rule); if (!props.length) return { ok: false, gap: "no_property", text: `Wikidata has no property I can map “${term}” to.` };
         const own = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: qid, props: "claims", format: "json", origin: "*" })}`)).entities?.[qid]?.claims ?? {};
         const ids = [...new Set(props.flatMap((p) => claimIds(own, p)))].slice(0, 8); if (!ids.length) return { ok: false, gap: "giver_has_none", text: `Wikidata lists no ${term} for ${name}.`, cites: [{ label: "Wikidata", id: qid, url: `${WIKIDATA.page}${qid}` }] };
-        const ent = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: ids.join("|"), props: "labels|claims", languages: "en", format: "json", origin: "*" })}`)).entities ?? {};
-        const found = ids.map((id) => ({ id, label: ent[id]?.labels?.en?.value ?? id, sex: WIKIDATA.sex[claimIds(ent[id]?.claims, WIKIDATA.sexProperty)[0]] ?? null })).filter((x) => !rule.sex || !x.sex || x.sex === rule.sex);
+        const ent = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: ids.join("|"), props: "labels|claims", languages: "en|mul", format: "json", origin: "*" })}`)).entities ?? {};
+        const found = ids.map((id) => ({ id, label: ent[id]?.labels?.en?.value ?? ent[id]?.labels?.mul?.value ?? id, sex: WIKIDATA.sex[claimIds(ent[id]?.claims, WIKIDATA.sexProperty)[0]] ?? null })).filter((x) => !rule.sex || !x.sex || x.sex === rule.sex);
         if (!found.length) return { ok: false, gap: "giver_has_none", text: `Wikidata lists no ${term} for ${name}.` };
         const names = found.map((x) => x.label);
         return { ok: true, text: `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}.`, data: { qid, props, answers: found, term, name },
-          cites: [{ label: "Wikidata", id: `${qid} ${props.join("/")}`, url: `${WIKIDATA.page}${qid}` }] }; } },
+          cites: [given("Wikidata", { id: `${qid} ${props.join("/")}`, url: `${WIKIDATA.page}${qid}`, quote: `${name}: ${term}: ${names.join(", ")}` })] }; } },
+    { name: "life", about: "when and where someone was born or died, and the notable works of an author, as Wikidata lists them", usage: "/life <birth | death | writing> <when | where | what> of <name>", working: (a) => `Checking Wikidata about ${String(a).split(" of ").slice(1).join(" of ")}…`, fills: [], needs: "network", status: () => net(),
+      async run({ args }, host) {
+        const [head, ...tail] = String(args ?? "").split(" of "), [event, ask] = head.trim().split(" "), name = tail.join(" of ").trim(), prop = WIKIDATA.life[event]?.[ask];
+        if (!prop || !name) return { ok: false, gap: "needs_argument", text: "Use it as /life death when of <name>." };
+        let qid = host.qidOf(name); if (!qid) { const p = await host.call("person", name); if (!p.ok) return { ok: false, gap: "unknown_referent", text: `I don't know who ${name} is, and could not find out.` }; qid = host.qidOf(name); }
+        const claims = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: qid, props: "claims", format: "json", origin: "*" })}`)).entities?.[qid]?.claims ?? {};
+        const held = ask === "what" ? (claims[prop] ?? []).filter((c) => c.rank !== "deprecated") : kept(claims, prop), best = held.find((c) => c.rank === "preferred") ?? held[0], v = best?.mainsnak?.datavalue?.value;
+        const cites = [{ label: "Wikidata", id: `${qid} ${prop}`, url: `${WIKIDATA.page}${qid}` }];
+        if (!v) return { ok: false, gap: "giver_has_none", text: `Wikidata lists no ${event === "writing" ? "notable work" : `${event} ${ask === "when" ? "date" : "place"}`} for ${name}.`, cites };
+        if (ask === "what") {   // the list the giver holds, said as the giver's list: "notable works" is not "everything written"
+          const ids = held.map((c) => c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0, 8), ent = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: ids.join("|"), props: "labels", languages: "en|mul", format: "json", origin: "*" })}`)).entities ?? {};
+          const works = ids.map((id) => ent[id]?.labels?.en?.value ?? ent[id]?.labels?.mul?.value).filter(Boolean);
+          return works.length ? { ok: true, text: `Wikidata lists these as notable works: ${works.length > 1 ? `${works.slice(0, -1).join(", ")} and ${works.at(-1)}` : works[0]}.`, cites: [given("Wikidata", { id: `${qid} ${prop}`, url: `${WIKIDATA.page}${qid}`, quote: `${name}: notable works: ${works.join(", ")}` })] } : { ok: false, gap: "giver_has_none", text: `Wikidata names no work I can say for ${name}.`, cites }; }
+        if (ask === "where") { const e = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: v.id, props: "labels", languages: "en|mul", format: "json", origin: "*" })}`)).entities?.[v.id]?.labels; const label = e?.en?.value ?? e?.mul?.value;
+          return label ? { ok: true, text: `${label}.`, cites: [given("Wikidata", { id: `${qid} ${prop}`, url: `${WIKIDATA.page}${qid}`, quote: `${name}: place of ${event}: ${label}` })] } : { ok: false, gap: "giver_has_none", text: `Wikidata names no place I can say for ${name}.`, cites }; }
+        const t = String(v.time ?? ""), [y, m, day] = t.slice(1, t.indexOf("T")).split("-").map(Number), precision = v.precision ?? 11;   // 11 = to the day, 10 = to the month, 9 = to the year
+        const month = m ? new Date(Date.UTC(2000, m - 1, 1)).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" }) : "", year = t.startsWith("-") ? `${y} BCE` : `${y}`;
+        if (precision < 9) return { ok: false, gap: "giver_has_none", text: `Wikidata only places that ${event} roughly, around ${year}.`, cites };
+        const said = precision >= 11 ? `${day} ${month} ${year}` : precision === 10 ? `${month} ${year}` : year;
+        return { ok: true, text: `${said}.`, cites: [given("Wikidata", { id: `${qid} ${prop}`, url: `${WIKIDATA.page}${qid}`, quote: `${name}: date of ${event}: ${said}` })] }; } },
+    { name: "corpus", about: "what the ingested corpus (Zenodotus) says about someone or something, quoted from its own documents", usage: "/corpus <name>", example: "What does the corpus say about Aristotle?", working: (a) => `Opening the ingested corpus at ${a}…`, fills: [], needs: "the ingested corpus", status: () => (corpus ? { on: true } : { on: false, why: "the ingested corpus is switched off in this process" }),
+      async run({ args }, host) {
+        const name = String(args ?? "").trim(); if (!name) return { ok: false, gap: "needs_argument", text: "Which name?" };
+        const r = await corpus.recall(name, { words: host.askedWords?.() ?? [], limit: 3 });
+        if (!r.ok) return { ok: false, gap: r.gap, text: r.gap === "not_in_corpus" ? `The part of the corpus read so far has no English passage naming ${name}.` : `The corpus could not be opened: ${r.why ?? r.gap}.`, cites: [] };
+        return { ok: true, text: r.passages.map((x) => `${x.title}: “${x.text}”`).join("\n\n"), evidence: r.passages.map((x) => ({ order: null, text: x.text, given: `the corpus, ${x.title}` })),
+          cites: r.passages.map((x) => given(`the corpus, ${x.title}`, { id: x.address, quote: x.text })), data: { passages: r.passages, documents: r.documents, read: r.read, ingested: r.ingested } }; } },
     { name: "kin", about: "janus's kinship rules over the kin facts the thread itself holds", usage: "/kin <term> of <name>", fills: [], needs: "janus", status: () => (janus?.on ? { on: true } : { on: false, why: janus?.why ?? "janus is not mounted" }),
       async run({ args }, host) { const [term, name] = String(args ?? "").split(" of ").map((x) => x.trim()); if (!term || !name) return { ok: false, gap: "needs_argument", text: "Use it as /kin wife of <name>." };
         const r = host.kin(term, name); if (r.gap) return { ok: false, gap: r.gap.kind, text: `The thread holds no fact that answers it (${r.gap.kind.split("_").join(" ")}).`, cites: [{ label: "janus kinship" }] };

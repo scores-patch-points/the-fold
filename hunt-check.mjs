@@ -14,7 +14,10 @@ export function settled(h) {
   if (!h?.unique || !h.answer) return { ok: true };
   // only a candidate the relation itself attests can out-support an answer: a name seen next to the anchors with no sentence that says the relation (a co-mention) can have more pages
   // behind it than the right answer ("Windows" has three pages for "Who founded Microsoft?") and would block it every time (the hunt organ's owner's caution)
-  const mine = h.answer, rivals = (h.candidates ?? []).filter((c) => c.tier !== "comention" && c.answer !== mine.answer && !(mine.set ?? []).includes(c.answer) && c.documents > mine.documents);
+  // a candidate made only of the answer's own words says the same thing less finely ("1910" beside "20 November 1910"): it agrees, it is not a rival
+  const wordsOfText = (t) => String(t ?? "").toLowerCase().split(" ").filter(Boolean), held = new Set([...wordsOfText(h.answer.answer), ...wordsOfText(h.answer.answerText)]);
+  const coarser = (c) => { const w = wordsOfText(c.answer); return w.length > 0 && w.every((x) => held.has(x)); };
+  const mine = h.answer, rivals = (h.candidates ?? []).filter((c) => c.tier !== "comention" && c.answer !== mine.answer && !coarser(c) && !(mine.set ?? []).includes(c.answer) && c.documents > mine.documents);
   if (!rivals.length) return { ok: true };
   const top = rivals.sort((a, b) => b.documents - a.documents)[0];
   return { ok: false, rivals: rivals.map((c) => c.answer), text: `Wikipedia doesn't settle it: ${mine.answerText ?? mine.answer} is credited on ${pages(mine.documents)}, but ${top.answer} is named next to it on ${pages(top.documents)}.` };

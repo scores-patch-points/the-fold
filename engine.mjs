@@ -35,6 +35,12 @@ const tokOf = (n) => { if (typeof n !== "string" || n[0] !== "s") return null; c
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 export { EN, KARAKAS, PART, PERSPECTIVES };
+// WHAT NEGATES, read from the reader's own marks and never from a word list: Polarity=Neg ("not", "n't") or PronType=Neg ("never", "nobody", "nothing", the determiner "no"). An interjection's mark ("No, Mina …",
+// deprel discourse) answers the turn before it and negates nothing here.
+export const negMark = (r) => { const f = String(r?.feats ?? "").split("|"); return r?.deprel !== "discourse" && (f.includes("Polarity=Neg") || f.includes("PronType=Neg")); };
+const CORE_ARGUMENT = new Set(["nsubj", "nsubj:pass", "obj", "iobj"]);
+// a clause is negated by such a mark on a dependent of its verb, or by a negative determiner on one of the verb's core arguments ("gave no book"; not "gave it with no fuss")
+export const clauseNegated = (verbId, rows) => rows.some((c) => c.head === verbId && (negMark(c) || (CORE_ARGUMENT.has(c.deprel) && rows.some((d) => d.head === c.id && d.deprel === "det" && negMark(d)))));
 
 // THE QUESTION WORD, BY LANGUAGE. English keeps its declared list (WH). Any other language reads it off the parser's own mark, never a word list: a pronoun, adverb or determiner the parser marks
 // PronType=Int (interrogative) or Rel (a parser that tags "qui" a relative: French does). The mark is the reader's row, so a language with a UD parser has its question word without a table of its words.
@@ -78,7 +84,8 @@ async function ingest(text, read, { chapters = [], timing = {} } = {}) {
       const q = rowOfNode(id); if (!q?.row) continue;
       const sub = []; const st = [q.row]; while (st.length) { const x = st.pop(); sub.push(x); for (const c of kids.get(x.id) ?? []) st.push(c); }
       const names = sub.filter((x) => x.upos === "PROPN" && x.deprel !== "nmod:poss").map((x) => fold(x.form));
-      roles.push({ label, contested: q.row.karakaContested ?? null, head: fold(q.row.lemma ?? q.row.form), form: q.row.form, names, pron: q.row.upos === "PRON", node: id, span: S.nodeSpan.get(id) ?? null });
+      const poss = (kids.get(q.row.id) ?? []).filter((x) => x.deprel === "nmod:poss" && x.upos === "PROPN").map((x) => fold(x.form));   // whose it is: "Sara's brother" is not "Mina's brother"
+      roles.push({ label, contested: q.row.karakaContested ?? null, head: fold(q.row.lemma ?? q.row.form), form: q.row.form, names, poss, pron: q.row.upos === "PRON", none: negMark(q.row) || (kids.get(q.row.id) ?? []).some((c) => c.deprel === "det" && negMark(c)), node: id, span: S.nodeSpan.get(id) ?? null });
     }
     const kriya = (k.row.lemma ?? k.row.form).toLowerCase();
     if (k.row.upos === "VERB") {
@@ -87,9 +94,12 @@ async function ingest(text, read, { chapters = [], timing = {} } = {}) {
       const finite = (kids.get(k.row.id) ?? []).some((c) => c.deprel === "nsubj" || c.deprel === "nsubj:pass") && !(kids.get(k.row.id) ?? []).some((c) => c.upos === "AUX");
       const fm = S.verbForms.get(kriya) ?? S.verbForms.set(kriya, new Map()).get(kriya); if (finite && k.row.form.toLowerCase() !== kriya) fm.set(k.row.form, (fm.get(k.row.form) ?? 0) + 1);
     }
-    // the clause's polarity: a dependent of the verb the reader marks Polarity=Neg ("not", "n't"): a mark, not a word list. Negation is no more subordinate than affirmation (29bb87: 28.2% vs 28.4% adjunct clauses in 22 languages), so the mark is carried per clause.
-    const neg = (kids.get(k.row.id) ?? []).some((c) => String(c.feats ?? "").split("|").includes("Polarity=Neg"));
-    const frame = { kriya, form: k.row.form, neg, order: k.p.order, node: f.node, voice: f.voice ?? null, span: S.nodeSpan.get(`s${k.p.order}`) ?? null, roles };
+    // the clause's polarity (clauseNegated, above): the reader's negation marks. Negation is no more subordinate than affirmation (29bb87: 28.2% vs 28.4% adjunct clauses in 22 languages), so the mark is carried per clause.
+    const neg = clauseNegated(k.row.id, k.p.rows);
+    // an opening "No," on the clause: it answers the turn before it, and may take that claim back (retractedBy, below)
+    const corrects = (kids.get(k.row.id) ?? []).some((c) => c.deprel === "discourse" && String(c.feats ?? "").split("|").includes("Polarity=Neg"));
+    const hedged = unasserted(k.row, k.p.rows, kids);
+    const frame = { kriya, form: k.row.form, neg, corrects, hedged, order: k.p.order, node: f.node, voice: f.voice ?? null, span: S.nodeSpan.get(`s${k.p.order}`) ?? null, roles };
     S.frames.push(frame);
     if (!S.byKriya.has(kriya)) S.byKriya.set(kriya, []); S.byKriya.get(kriya).push(frame);
   }
@@ -107,6 +117,23 @@ async function ingest(text, read, { chapters = [], timing = {} } = {}) {
   buildIndexes();
   S.timing.indexMs = Math.round(performance.now() - t0);
   return S;
+}
+// WHAT A CLAUSE ASSERTS. "Lena doubts that Marco broke the window", "if Marco broke the window", "Marco might have broken it": the speaker has not said it happened. A frame under a verb of saying,
+// thinking or wanting, under "if / unless / whether", or under a possibility auxiliary is marked, and answers no plain question. A complement of a verb that presupposes its truth ("knows that")
+// is left asserted. The English reader's declared lists (authored here); another language has none and its frames are read as they were.
+const FACTIVE = new Set(["know", "realize", "realise", "discover", "notice", "see", "remember", "learn", "regret", "find", "reveal", "prove"]);
+const WANTING = new Set(["want", "hope", "plan", "try", "intend", "expect", "refuse", "decide", "promise", "fail", "wish", "offer"]);
+const POSSIBLE = new Set(["may", "might", "could", "would", "should", "must"]);
+function unasserted(verb, rows, kids) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  if ((kids.get(verb.id) ?? []).some((c) => c.upos === "AUX" && POSSIBLE.has(String(c.lemma ?? c.form).toLowerCase()))) return "possible";
+  for (let n = verb, steps = 0; n && steps < 12; n = byId.get(n.head), steps++) {
+    const over = byId.get(n.head), governor = over ? String(over.lemma ?? over.form).toLowerCase() : "";
+    if (n.deprel === "ccomp" && over && !FACTIVE.has(governor)) return "reported";
+    if (n.deprel === "xcomp" && WANTING.has(governor)) return "intended";
+    if ((kids.get(n.id) ?? []).some((c) => c.deprel === "mark" && ["if", "unless", "whether"].includes(String(c.form).toLowerCase()))) return "conditional";
+  }
+  return null;
 }
 // ── the whole, indexed for profiles: every word's sentences, every word's places in frames, every node's parent ──────────
 function buildIndexes() {
@@ -488,8 +515,8 @@ function declarativeOf(rows, wh) {
 // DECLARED DERIVATIONS (data, not code): an action that ENTAILS another, with the role mapping and its falsifier.
 // Consulted by answer() only when no frame of the question's own action fills the gap, and the reply says it used one.
 const DERIVATIONS = [
-  { from: ["give", "hand", "send", "lend"], to: ["have", "has", "hold", "own"], map: { sampradāna: "kartṛ", karman: "karman", kartṛ: "apādāna" },
-    note: "give ⇒ have: the recipient now holds the thing (falsifier: “gave away” leaves no holder)" },
+  { from: ["give", "hand", "send", "lend", "pass", "sell"], to: ["have", "has", "hold", "own"], map: { sampradāna: "kartṛ", karman: "karman", kartṛ: "apādāna" }, state: true,
+    note: "give ⇒ have: the recipient of the last transfer told holds the thing (falsifier: “gave away” leaves no holder)" },
 ];
 
 async function readQuestion(q) {
@@ -508,14 +535,13 @@ async function readQuestion(q) {
   if (wh) { let h = byId.get(wh.head); while (h && !(h.upos === "VERB" || h.panini === "kriyā") && h.head) h = byId.get(h.head); if (h) kriya = h; }
   // a misparse can hang the question on a noun ("enter Moscow" → Moscow): the action is then the question's own verb
   if (kriya && kriya.upos !== "VERB" && !(kids.get(kriya.id) ?? []).some((c) => c.deprel === "cop")) {
-    // the question's own verb; failing that, its first word that the book itself uses as an action (not a name, a pronoun or an auxiliary)
-    const v = rows.find((r) => r.upos === "VERB") ?? rows.find((r) => r !== wh && !["PROPN", "PRON", "AUX", "DET", "ADP", "PUNCT"].includes(r.upos) && S.byKriya.has(low(r)));
+    // the question's own verb, and no other: a word is never taken for the action because the thread happens to use it as one
+    const v = rows.find((r) => r.upos === "VERB");
     if (v) kriya = v;
   }
-  // THE ACTION MUST BE ONE THE THREAD HAS READ: for a do-support question ("Who did she give a book to?") the parser
-  // offers the auxiliary "do" as the root; the asked action is the token whose lemma is in the thread's own action set
-  // (S.byKriya, built from what it ingested). Never a pattern: the vocabulary is the thread's own.
-  if (kriya && S.byKriya && S.byKriya.size && !S.byKriya.has(low(kriya))) {
+  // do-support only: the parser offers the auxiliary "do" as the action ("Who did she give a book to?"); the action is then the verb the thread has read. Any other verb the thread never used stays
+  // itself ("Where does Priya's cousin work?" is not answered from "has"): a near verb stands in only through the thread's disclosed test.
+  if (kriya && low(kriya) === "do" && S.byKriya && S.byKriya.size && !S.byKriya.has("do")) {
     const cand = rows.find((r) => r !== wh && !["PUNCT", "DET", "ADP", "AUX"].includes(r.upos) && S.byKriya.has(low(r)));
     if (cand) kriya = cand;
   }
@@ -547,10 +573,16 @@ async function readQuestion(q) {
     if (!PART.has(c.panini) && c.deprel !== "nsubj" && c.deprel !== "obj") continue;
     const sub = []; const st = [c]; while (st.length) { const x = st.pop(); sub.push(x); for (const y of kids.get(x.id) ?? []) st.push(y); }
     if (sub.some(isWh)) continue;
-    filled.push({ label: c.panini, head: fold(low(c)), form: c.form, pron: c.upos === "PRON", names: sub.filter((x) => x.upos === "PROPN" && x.deprel !== "nmod:poss").map((x) => fold(x.form)) });
+    filled.push({ label: c.panini, head: fold(low(c)), form: c.form, pron: c.upos === "PRON", names: sub.filter((x) => x.upos === "PROPN" && x.deprel !== "nmod:poss").map((x) => fold(x.form)), poss: (kids.get(c.id) ?? []).filter((x) => x.deprel === "nmod:poss" && x.upos === "PROPN").map((x) => fold(x.form)) });
   }
+  // the declarative re-reading can lose what the question itself said: "What did Mina give Jonathan?" labels Jonathan the recipient, but "Mina gave Jonathan." reads him as the patient, which is the very
+  // role being asked. A participant holding the asked role keeps the question's own label when that label is a different one.
+  // and a clause has one patient: where the question word holds it ("What did Priya send Omar?"), another direct object that is a name is the one it went to, whatever the parser called it
+  if (decl && gap?.includes("karman") && asked.some((r) => isWh(r) && r.deprel === "obj")) for (const f of filled) if (f.label === "karman" && asked.some((r) => r.form === f.form && r.upos === "PROPN" && r.deprel === "obj")) f.label = "sampradāna";
+  if (decl && gap) for (const f of filled) if (gap.includes(f.label)) { const own = asked.find((r) => r.form === f.form && PART.has(r.panini) && !gap.includes(r.panini)); if (own) f.label = own.panini; }
   const passive = !!kriya && (kids.get(kriya.id) ?? []).some((c) => c.deprel === "aux:pass" || c.deprel === "nsubj:pass");
-  return { passive, declarative: decl?.text ?? null, asked: asked.map((r) => r.form).join(" "), rows: rows.map((r) => ({ id: r.id, form: r.form, lemma: r.lemma, upos: r.upos, deprel: r.deprel, head: r.head, panini: r.panini, contested: r.karakaContested ?? null })), wh: (wh ?? wh0)?.form ?? null, kriya: kriya ? low(kriya) : null, kriyaForm: kriya?.form ?? null, copular, gap, gapVia, filled, words: rows.filter((r) => ["NOUN", "PROPN", "VERB", "ADJ"].includes(r.upos)).map((r) => ({ form: r.form, lemma: low(r), upos: r.upos })) };
+  const named = rows.filter((r) => r !== wh && r !== kriya && (r.upos === "PROPN" || r.upos === "NOUN")).length;
+  return { named, passive, declarative: decl?.text ?? null, asked: asked.map((r) => r.form).join(" "), rows: rows.map((r) => ({ id: r.id, form: r.form, lemma: r.lemma, upos: r.upos, deprel: r.deprel, head: r.head, panini: r.panini, contested: r.karakaContested ?? null })), wh: (wh ?? wh0)?.form ?? null, kriya: kriya ? low(kriya) : null, kriyaForm: kriya?.form ?? null, copular, gap, gapVia, filled, words: rows.filter((r) => ["NOUN", "PROPN", "VERB", "ADJ"].includes(r.upos)).map((r) => ({ form: r.form, lemma: low(r), upos: r.upos })) };
 }
 
 // THE REFERENT RULE: a role filled by a pronoun ("She lives in the village") is the referent the caller resolves it to, never the string "she". The caller (the thread) hands in `resolve(node) -> [the referent's written names]`;
@@ -564,6 +596,47 @@ const clip = (span, n = 320) => (span ? S.text.slice(span[0], Math.min(span[1], 
 
 // `verb`: ask the same question with its action put as this lemma (the caller's near-verb test: organs/verb-equivalents.js standsIn). The question's own action is replaced in the READ, not in the
 // string, so no inflection is guessed; the hyperlexicon's synonyms of the question's own verb are not added (the caller is testing the verbs one at a time), and the reply says what was asked.
+function subtreeText(rows, id) {
+  const sub = new Set([id]); let grew = true;
+  while (grew) { grew = false; for (const r of rows) if (sub.has(r.head) && !sub.has(r.id)) { sub.add(r.id); grew = true; } }
+  return rows.filter((r) => sub.has(r.id)).sort((a, b) => a.id - b.id).map((r) => r.form).join(" ");
+}
+// PASSAGE EYE (RAG) inside the engine: rank the thread's sentences against the question, and answer from the
+// best passage's asked role. It attests ONLY if the passage (a) contains the question's ACTION (so it never
+// overrides an inference the text does not literally state, e.g. give=>have) and (b) scores above the field bar.
+async function passageAnswer(Q) {
+  const sents = String(S.text ?? "").split(/(?<=[.!?])\s+/).map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => x.length > 20);
+  if (!sents.length || !Q.kriya) return null;
+  let E; try { E = await import("../adapters/text/embed-personhood.js"); } catch { return null; }
+  const e = E.makeEmbedder?.(); if (!e) return null;
+  const kw = Q.filled?.find((w) => w.label === "kartṛ") ?? Q.filled?.[0];
+  let names = kw ? (kw.names?.length ? [...kw.names] : (kw.head ? [kw.head] : [])) : [];
+  if (kw?.pron && wordResolver) { const ns = wordResolver(kw.form); if (ns?.length) names = ns; }
+  if (!names.length) {
+    // OPEN pronoun: resolve to the DOCUMENT'S PRIMARY referent (the most-mentioned name), disclosed in the trace
+    const tally = new Map(); for (const f of S.frames ?? []) for (const g of f.roles ?? []) for (const n of g.names ?? []) tally.set(n, (tally.get(n) ?? 0) + 1);
+    let best = null; for (const [n, c] of tally) if (!best || c > best[1]) best = [n, c];
+    if (best) names = [best[0]];
+  }
+  let vecs; try { vecs = await e.embed([`${names.join(" ")} ${Q.kriya}`.trim() || Q.kriya, ...sents]); } catch { return null; }
+  const scores = sents.map((sp, i) => ({ s: sp, score: E.cosine(vecs[0], vecs[i + 1]) })).sort((a, b) => b.score - a.score);
+  const vals = scores.map((x) => x.score).sort((a, b) => a - b); const median = vals.length ? vals[Math.floor(vals.length / 2)] : 0;
+  const top = scores[0]; if (!top || top.score < Math.max(median, 0.5)) return null;
+  if (names.length && !names.some((n) => top.s.toLowerCase().includes(String(n).toLowerCase()))) return null;   // a passage that names the subject
+  const rows = parser?.rowsOf?.(top.s) ?? [];
+  const verb = rows.find((r) => String(r.lemma ?? "").toLowerCase() === Q.kriya); if (!verb) return null;   // the action must be IN the passage
+  const role = (Q.gap ?? [])[0];
+  const ids = (id) => { const sub = new Set([id]); let g = true; while (g) { g = false; for (const r of rows) if (sub.has(r.head) && !sub.has(r.id)) { sub.add(r.id); g = true; } } return sub; };
+  const hasYear = (r) => { for (const id of ids(r.id)) { const x = rows.find((y) => y.id === id); if (x && x.upos === "NUM" && String(x.form).length === 4) return true; } return false; };
+  // the asked role OR any oblique/time/place candidate of the verb (the date is often tagged locative, not kāla)
+  const want = new Set([role, ...(Q.gap ?? []), "kāla", "adhikaraṇa"]);
+  const roleRows = rows.filter((r) => r.head === verb.id && (want.has(r.panini) || r.deprel === "obl"));
+  const roleRow = roleRows.find(hasYear) ?? roleRows.find((r) => want.has(r.panini)) ?? roleRows[0] ?? null;   // the DATE referent, not a stray clause
+  const text = (roleRow ? subtreeText(rows, roleRow.id) : top.s).replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  return { order: null, kriya: Q.kriya, via: "passage", passage: { score: top.score, nullMax: median, sentence: top.s }, sentence: top.s, roles: [], sameRole: 0, answer: [{ text, label: role ?? null, node: null, address: null }] };
+}
+
 async function answer(q, { upTo = null, limit = 12, polarity = false, neg = false, skip = null, verb = null } = {}) {
   const t0 = performance.now();
   const Q = await readQuestion(q);
@@ -588,15 +661,23 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
   // the question's own pronoun ("he") is resolved to its referent's names (the thread's probe binding) before matching a frame's role
   const wantNames = (w) => (w.pron && wordResolver ? (wordResolver(w.form) ?? []).map(fold) : w.names);
   const FM = (want, got) => {
+    if (want.poss?.length && !(got.poss ?? []).some((p) => want.poss.includes(p))) return false;   // the question says whose
     const wn = wantNames(want);
     const direct = wn.length ? wn.some((n) => (got.names ?? []).includes(n) || got.head === n) : (got.head === want.head || (got.names ?? []).includes(want.head));
     if (direct || !stands(got).length) return direct;
     return wn.length ? wn.some((n) => stands(got).includes(n)) : stands(got).includes(want.head);
   };
-  out.retracted = [];
+  out.retracted = []; out.hedged = [];
+  const sameThing = (g, f) => g.roles.every((w) => !KARAKAS.includes(w.label) || f.roles.some((x) => x.label === w.label && FM(w, x)));
+  // and by a later correction: "No, Kofi bought a kettle" takes back the LAST clause of the same action told before it, when the two share a participant in its role and differ otherwise
+  const correctionOf = (f) => (S.byKriya.get(f.kriya) ?? []).find((g) => g.corrects && !g.neg && !g.hedged && inScope(g) && g.order > f.order && !sameThing(g, f)
+    && g.roles.some((w) => KARAKAS.includes(w.label) && f.roles.some((x) => x.label === w.label && FM(w, x)))
+    && !(S.byKriya.get(f.kriya) ?? []).some((h) => inScope(h) && h.order > f.order && h.order < g.order));
+  const retractedBy = (f) => (S.byKriya.get(f.kriya) ?? []).find((g) => g.neg && !g.hedged && inScope(g) && g.order > f.order && sameThing(g, f)) ?? correctionOf(f);
   if (polarity) {
-    const sameThing = (g, f) => g.roles.every((w) => !KARAKAS.includes(w.label) || f.roles.some((x) => x.label === w.label && FM(w, x)));
-    const retractedBy = (f) => (S.byKriya.get(f.kriya) ?? []).find((g) => g.neg && g.order > f.order && sameThing(g, f));
+    // said but not asserted ("doubts that", "if", "might"): never an answer; kept beside, so the reply can say what WAS said
+    out.hedged = cands.filter(({ f }) => f.hedged && Q.filled.every((w) => f.roles.some((g) => FM(w, g)))).map(({ f }) => ({ order: f.order, how: f.hedged, sentence: clip(f.span) }));
+    cands = cands.filter(({ f }) => !f.hedged);
     cands = cands.filter(({ f }) => {
       if (!!f.neg !== !!neg) return false;
       const r = !neg && retractedBy(f); if (r) { out.retracted.push({ order: f.order, by: r.order }); return false; }
@@ -610,7 +691,7 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
   const roleOk = (w, g, f) => g.label === w.label || (!!Q.passive !== (f.voice === "passive") && swap[w.label] === g.label);
   const pass = (strict) => cands.filter(({ f }) => Q.filled.every((w) => f.roles.some((g) => FM(w, g) && (!strict || roleOk(w, g, f)))));
   let strict = true, kept = pass(true);
-  const hasGap = (f) => !Q.gap || f.roles.some((g) => Q.gap.includes(g.label) || (g.contested ?? []).some((c) => Q.gap.includes(c)));
+  const hasGap = (f) => !Q.gap || f.roles.some((g) => Q.gap.includes(g.label));   // only the role assigned: a reading the parser set aside never answers "where" or "when"
   // frames that hold the named participants only in OTHER roles are context, never answers
   out.loose = [];
   if (!kept.some(({ f }) => hasGap(f))) { const strictSet = new Set(kept.map((x) => x.f)); out.loose = pass(false).filter(({ f }) => !strictSet.has(f) && hasGap(f)).slice(0, 5).map(({ f }) => ({ order: f.order, kriya: f.kriya, chapter: f.span ? chapterAt(f.span[0]) : null, sentence: clip(f.span), at: f.span?.[0] ?? null, address: address(f.span) })); }
@@ -620,24 +701,28 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
     for (const d of DERIVATIONS) {
       if (!d.to.includes(Q.kriya)) continue;
       const src = [];
-      for (const k of d.from) for (const f of S.byKriya.get(k) ?? []) src.push({ f, viaSynonym: false, derived: d, labelOf: (g) => d.map[g.label] ?? g.label });
+      for (const k of d.from) for (const f of S.byKriya.get(k) ?? []) if (inScope(f) && (!polarity || (!f.neg && !f.hedged && !retractedBy(f)))) src.push({ f, viaSynonym: false, derived: d, labelOf: (g) => d.map[g.label] ?? g.label });   // a conclusion stands only on what still stands
       const ok = src.filter(({ f, labelOf }) => Q.filled.every((w) => f.roles.some((g) => labelOf(g) === w.label && FM(w, g))));
-      const withGap = ok.filter(({ f, labelOf }) => !Q.gap || f.roles.some((g) => Q.gap.includes(labelOf(g))));
+      // what is concluded is a STATE (who holds it now), so only the LAST told transfer of the thing says it: a later one undoes an earlier one, and a later one that names no recipient leaves it untold
+      const last = d.state ? ok.reduce((a, x) => (!a || x.f.order > a.f.order ? x : a), null) : null;
+      const withGap = (last ? [last] : ok).filter(({ f, labelOf }) => !Q.gap || f.roles.some((g) => Q.gap.includes(labelOf(g))));
       if (withGap.length) { kept = withGap; break; }
     }
   }
+  // strict: a question that names things none of which was taken up as a participant was not read, and nothing answers it; a yes needs at least one participant matched
+  if (!Q.filled.length && (Q.named > 0 || !Q.gap)) kept = [];
   for (const { f, viaSynonym, derived, labelOf } of kept) {
     const lab = labelOf ?? ((g) => g.label);
     const sameRole = Q.filled.filter((w) => f.roles.some((g) => FM(w, g) && roleOk(w, g, f))).length;
     // AN ANSWER NEVER REPEATS WHAT THE QUESTION ALREADY NAMES (non-English only, 2026-11-29): a parser that tags the question word as the subject ("Was gab Maria Peter?", German) makes the agent the asked role, and the
     // frame's agent is then "Maria", a participant the question itself holds. That was answered WRONG; with the guard it is a typed gap (no filler left). English keeps its own path unchanged.
-    const asked = gapSet ? f.roles.filter((g) => gapSet.has(lab(g)) || (g.contested ?? []).some((c) => gapSet.has(c))) : [];
+    const asked = gapSet ? f.roles.filter((g) => gapSet.has(lab(g))) : [];
     const fillers = lang === "eng" ? asked : asked.filter((g) => !Q.filled.some((w) => fillerMatches(w, g)));
     const pronounOnly = fillers.length > 0 && fillers.every((g) => g.pron);
     const used = new Set(fillers.map((g) => g.node));
     const hit = { order: f.order, kriya: f.kriya, viaSynonym, voice: f.voice, ...(derived ? { derived: { from: derived.from, to: derived.to, note: derived.note } } : {}), sameRole, chapter: f.span ? chapterAt(f.span[0]) : null, sentence: clip(f.span), address: address(f.span), at: f.span?.[0] ?? null,
       roles: f.roles.map((g) => ({ label: g.label, en: EN[g.label] ?? g.label, text: clip(g.span, 120), contested: g.contested, answer: used.has(g.node) })) };
-    if (fillers.length) out.answers.push({ ...hit, pronounOnly, answer: fillers.map((g) => ({ text: clip(g.span, 160), label: g.label, contested: g.contested ?? null, node: g.node, pron: !!g.pron, address: address(g.span), at: g.span?.[0] ?? null, ...(g.pron ? { note: "a pronoun: its referent is not resolved (no cast in this read yet)" } : {}) })) });
+    if (fillers.length) out.answers.push({ ...hit, pronounOnly, answer: fillers.map((g) => ({ text: clip(g.span, 160), label: g.label, contested: g.contested ?? null, node: g.node, pron: !!g.pron, ...(g.none ? { none: true } : {}), address: address(g.span), at: g.span?.[0] ?? null, ...(g.pron ? { note: "a pronoun: its referent is not resolved (no cast in this read yet)" } : {}) })) });
     else if (!Q.gap) out.answers.push({ ...hit, answer: [], confirms: true });
     else out.partial.push(hit);
   }
@@ -645,6 +730,20 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
   out.answers.sort(rank); out.partial.sort(rank);
   out.counts = { frames: cands.length, answers: out.answers.length, partial: out.partial.length };
   out.answers = out.answers.slice(0, limit); out.partial = out.partial.slice(0, 6);
+  // PASSAGE EYE: never worse than RAG. If articulation fills nothing, or the frame answer disagrees with the best
+  // passage, the passage answer LEADS (and the disagreement is kept as dissent). Bounded by its own null above.
+  if (Q.kriya && S.text) {
+    const pa = await passageAnswer(Q);
+    if (pa) {
+      const frameAns = out.answers[0]?.answer?.map((x) => x.text).join(" ") ?? null;
+      const agree = !!frameAns && (frameAns.toLowerCase().includes(pa.answer[0].text.toLowerCase()) || pa.answer[0].text.toLowerCase().includes(frameAns.toLowerCase()));
+      if (!out.answers.length || !agree) {
+        if (frameAns && !agree) out.dissent = [{ frame: frameAns, passage: pa.answer[0].text }];
+        out.answers.unshift(pa); out.answers = out.answers.slice(0, limit);
+      }
+      out.passage = pa.passage;
+    }
+  }
   if (!Q.kriya) out.gaps.push({ gap: "no_action", detail: "the question has no verb the reader could take as its action" });
   else if (!S.byKriya.has(Q.kriya) && !out.synonyms.length) out.gaps.push({ gap: "action_not_in_text", detail: `the text never uses "${Q.kriya}" as an action${HL_HEAD ? ", and the hyperlexicon's givers list no synonym of it that the text uses" : ""}` });
   else if (!out.answers.length) out.gaps.push({ gap: "the_text_does_not_say", detail: out.partial.length ? `the text has "${Q.kriya}" with these participants ${out.partial.length} time(s), but never says the ${Q.gap?.map((g) => EN[g] ?? g).join(" / ")}` : `no frame of "${Q.kriya}" holds ${Q.filled.map((w) => w.form).join(", ") || "these participants"}` });
