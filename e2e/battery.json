@@ -1,0 +1,124 @@
+{
+  "about": "End-to-end conversations against a running Fold. Each conversation is a fresh thread. A turn passes when the reply holds one of `any` (case-insensitive), none of `none`, and the stated `handled`/`type`. `any` empty means only the other conditions are judged. Developer-written cases: a regression battery, never a measure of how well the chat does on real people.",
+  "conversations": [
+    { "id": "sums", "category": "computation", "turns": [
+      { "say": "What is 12 times 7?", "any": ["84"], "type": "calculation" },
+      { "say": "What is (3 + 4) * 12?", "any": ["84"], "type": "calculation" },
+      { "say": "What is 15% of 80?", "any": ["12"], "type": "calculation" },
+      { "say": "sqrt(144) + 2^10", "any": ["1036"], "type": "calculation" },
+      { "say": "what is 5 km in miles?", "any": ["3.106"], "type": "calculation" },
+      { "say": "17 × 24", "any": ["408"], "type": "calculation" },
+      { "say": "what is 7 squared?", "any": ["49"], "type": "calculation" },
+      { "say": "what is the mean of 3, 9, 12?", "any": ["8"], "type": "calculation" },
+      { "say": "what is 100 divided by 0?", "any": ["division by zero", "infinity"] },
+      { "say": "What is 6 times 7?", "any": ["42"], "type": "calculation" },
+      { "say": "and times 2?", "any": ["84"], "type": "calculation" }
+    ] },
+    { "id": "said-sum", "category": "computation", "turns": [
+      { "say": "I paid 3 + 4 dollars for the tickets yesterday.", "type": "read", "any": [] }
+    ] },
+    { "id": "clock", "category": "clock", "turns": [
+      { "say": "What day is it?", "any": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"], "type": "time" },
+      { "say": "what time is it?", "any": ["am", "pm"], "type": "time" },
+      { "say": "What is today's date?", "any": ["2026"] }
+    ] },
+    { "id": "told-roles", "category": "memory", "turns": [
+      { "say": "Mina gave Jonathan a book.", "type": "read", "any": [] },
+      { "say": "Who gave Jonathan a book?", "any": ["mina"], "handled": true },
+      { "say": "What did Mina give Jonathan?", "any": ["book"], "handled": true },
+      { "say": "Who did Mina give a book to?", "any": ["jonathan"], "handled": true },
+      { "say": "Did Mina give Jonathan a book?", "any": ["yes"], "handled": true },
+      { "say": "Who has the book?", "any": ["jonathan", "haven't been told"] }
+    ] },
+    { "id": "told-place", "category": "memory", "turns": [
+      { "say": "Mina lives in the village.", "type": "read", "any": [] },
+      { "say": "Where does Mina live?", "any": ["village"], "handled": true },
+      { "say": "Who lives in the village?", "any": ["mina"], "handled": true }
+    ] },
+    { "id": "told-negation", "category": "memory", "turns": [
+      { "say": "Mina did not give Jonathan a pen.", "type": "read", "any": [] },
+      { "say": "Did Mina give Jonathan a pen?", "any": ["no"], "handled": true },
+      { "say": "Who gave Jonathan a pen?", "any": ["not mina", "no:"] }
+    ] },
+    { "id": "pronoun-recent", "category": "discourse", "turns": [
+      { "say": "Pierre met Natasha. She smiled.", "type": "read", "any": [] },
+      { "say": "Who smiled?", "any": ["natasha"], "handled": true }
+    ] },
+    { "id": "pronoun-chain", "category": "discourse", "turns": [
+      { "say": "Anna is a doctor. She lives in Paris.", "type": "read", "any": [] },
+      { "say": "Where does she live?", "any": ["paris"], "handled": true },
+      { "say": "What is Anna?", "any": ["doctor"], "handled": true },
+      { "say": "Who is she?", "any": ["anna"], "handled": true }
+    ] },
+    { "id": "two-people", "category": "discourse", "turns": [
+      { "say": "Tom bought a car. Sara bought a boat.", "type": "read", "any": [] },
+      { "say": "What did he buy?", "any": ["car"], "handled": true },
+      { "say": "What did she buy?", "any": ["boat"], "handled": true },
+      { "say": "Who bought the boat?", "any": ["sara"], "handled": true }
+    ] },
+    { "id": "ellipsis", "category": "discourse", "turns": [
+      { "say": "Tom lives in Rome. Sara lives in Oslo.", "type": "read", "any": [] },
+      { "say": "Where does Tom live?", "any": ["rome"], "handled": true },
+      { "say": "And Sara?", "any": ["oslo"] }
+    ] },
+    { "id": "correction", "category": "discourse", "turns": [
+      { "say": "Mina gave Jonathan a book.", "type": "read", "any": [] },
+      { "say": "No, Lucy gave Jonathan the book.", "any": [], "none": ["something went wrong"] },
+      { "say": "Who gave Jonathan the book?", "any": ["lucy"], "none": ["mina."] }
+    ] },
+    { "id": "open-pronoun", "category": "discourse", "turns": [
+      { "say": "Is it worth doing?", "any": ["what do you mean", "stands for"], "handled": false },
+      { "say": "the course", "any": ["haven't been told", "course"], "none": ["yes:", "you told me"] }
+    ] },
+    { "id": "me", "category": "discourse", "turns": [
+      { "say": "My name is Rosa.", "type": "read", "any": [] },
+      { "say": "What is my name?", "any": ["rosa"], "handled": true }
+    ] },
+    { "id": "tolstoy", "category": "lookup", "turns": [
+      { "say": "Who is Leo Tolstoy?", "any": ["russian"], "handled": true },
+      { "say": "When did he die?", "any": ["1910"], "handled": true },
+      { "say": "Where was he born?", "any": ["yasnaya polyana"], "handled": true },
+      { "say": "Who was his wife?", "any": ["sophia", "sofia", "sofya"], "handled": true },
+      { "say": "When was he born?", "any": ["1828"], "handled": true },
+      { "say": "What did he write?", "any": ["war and peace", "anna karenina"], "handled": true },
+      { "say": "tell me more", "any": ["tolstoy"], "handled": true }
+    ] },
+    { "id": "curie", "category": "lookup", "turns": [
+      { "say": "Who is Marie Curie?", "any": ["physic", "chemist"], "handled": true },
+      { "say": "Where was she born?", "any": ["warsaw"], "handled": true },
+      { "say": "When did she die?", "any": ["1934"], "handled": true },
+      { "say": "Who was her husband?", "any": ["pierre"], "handled": true }
+    ] },
+    { "id": "topic-switch", "category": "discourse", "turns": [
+      { "say": "Who is Leo Tolstoy?", "any": ["russian"], "handled": true },
+      { "say": "Who is Marie Curie?", "any": ["physic", "chemist"], "handled": true },
+      { "say": "Where was she born?", "any": ["warsaw"], "handled": true },
+      { "say": "Tom lives in Rome.", "type": "read", "any": [] },
+      { "say": "Where does he live?", "any": ["rome"], "handled": true }
+    ] },
+    { "id": "author", "category": "lookup", "turns": [
+      { "say": "Who wrote War and Peace?", "any": ["tolstoy"], "handled": true },
+      { "say": "When did he die?", "any": ["1910"], "handled": true }
+    ] },
+    { "id": "president", "category": "honesty", "turns": [
+      { "say": "Who is the president?", "any": ["haven't been told", "which", "changes"], "handled": false }
+    ] },
+    { "id": "unknown", "category": "honesty", "turns": [
+      { "say": "Where does Zorblax live?", "any": ["haven't", "don't know", "couldn't", "can't", "found nothing"], "handled": false },
+      { "say": "asdfgh qwerty zxcvb", "any": [], "handled": false },
+      { "say": "What is my name?", "any": ["haven't", "don't know", "only know"], "handled": false }
+    ] },
+    { "id": "words", "category": "definition", "turns": [
+      { "say": "What does serendipity mean?", "any": ["chance", "fortunate", "accident", "luck"], "handled": true },
+      { "say": "Define ephemeral", "any": ["short", "brief", "day", "temporar"], "handled": true },
+      { "say": "What is a dog?", "any": ["mammal", "animal", "canid", "canis"], "handled": true }
+    ] },
+    { "id": "social", "category": "social", "turns": [
+      { "say": "hello", "any": ["hello", "hi"], "handled": true },
+      { "say": "How are you?", "any": ["program", "working"], "handled": true },
+      { "say": "Who are you?", "any": ["model", "program"], "handled": true },
+      { "say": "What can you do?", "any": ["arithmetic", "calculat", "look up"], "handled": true },
+      { "say": "thanks", "any": ["welcome", "glad", "pleasure", "any time"], "handled": true }
+    ] }
+  ]
+}

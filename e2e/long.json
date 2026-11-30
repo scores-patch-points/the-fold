@@ -1,0 +1,43 @@
+{
+  "about": "ONE LONG THREAD, as a person talks: facts told early and asked late, topics left and returned to, changes of mind, questions about the conversation itself. It reproduces what a reader of the whole thread would do. Developer-written before the thread memory was built; the first run is the baseline. Never a measure of real use.",
+  "conversations": [
+    { "id": "long-1", "category": "long", "turns": [
+      { "say": "My name is Rosa.", "any": [] },
+      { "say": "I live in Salem.", "any": [] },
+      { "say": "Mina gave Jonathan a book.", "any": [] },
+      { "say": "Who gave Jonathan a book?", "any": ["mina"], "handled": true, "group": "memory" },
+      { "say": "Anna is a doctor. She lives in Paris.", "any": [] },
+      { "say": "Who is Leo Tolstoy?", "any": ["russian"], "handled": true, "group": "lookup" },
+      { "say": "When did he die?", "any": ["1910"], "handled": true, "group": "follow-up" },
+      { "say": "Who was his wife?", "any": ["sophia", "sofia"], "handled": true, "group": "follow-up" },
+      { "say": "I bought a car. It is red.", "any": [] },
+      { "say": "What color is my car?", "any": ["red"], "handled": true, "group": "things" },
+      { "say": "What is 15% of 80?", "any": ["12"], "handled": true, "group": "sum" },
+      { "say": "and times 3?", "any": ["36"], "handled": true, "group": "follow-up" },
+      { "say": "What is my name?", "any": ["rosa"], "handled": true, "group": "early fact, asked late" },
+      { "say": "Where do I live?", "any": ["salem"], "handled": true, "group": "early fact, asked late" },
+      { "say": "Where does Anna live?", "any": ["paris"], "handled": true, "group": "early fact, asked late" },
+      { "say": "Back to Tolstoy. When was he born?", "any": ["1828"], "handled": true, "group": "return to a topic" },
+      { "say": "How old was he when he died?", "any": ["82"], "handled": true, "group": "return to a topic" },
+      { "say": "What did Mina give Jonathan?", "any": ["book"], "handled": true, "group": "early fact, asked late" },
+      { "say": "I moved to Tacoma.", "any": [] },
+      { "say": "Where do I live now?", "any": ["tacoma"], "handled": true, "group": "change of fact" },
+      { "say": "Where did I live before?", "any": ["salem"], "handled": true, "group": "change of fact" },
+      { "say": "No, Lucy gave Jonathan the book.", "any": [] },
+      { "say": "Who gave Jonathan the book?", "any": ["lucy"], "none": ["mina."], "handled": true, "group": "correction" },
+      { "say": "What have I told you about Anna?", "any": ["doctor"], "handled": true, "group": "about the thread" },
+      { "say": "What have I told you about me?", "any": ["rosa", "tacoma", "car"], "handled": true, "group": "about the thread" },
+      { "say": "What was my first question?", "any": ["who gave jonathan a book"], "handled": true, "group": "about the thread" },
+      { "say": "What did you say about Tolstoy's wife?", "any": ["sophia", "sofia"], "handled": true, "group": "about the thread" },
+      { "say": "What have we talked about?", "any": ["tolstoy"], "handled": true, "group": "about the thread" },
+      { "say": "Summarize what I have told you.", "any": ["rosa", "tacoma", "anna", "lucy"], "handled": true, "group": "about the thread" },
+      { "say": "Who is Marie Curie?", "any": ["physic", "chemist"], "handled": true, "group": "lookup" },
+      { "say": "Where was she born?", "any": ["warsaw"], "handled": true, "group": "follow-up" },
+      { "say": "Who was older, her or Tolstoy?", "any": ["tolstoy was older", "tolstoy"], "handled": true, "group": "across topics" },
+      { "say": "How do you know that?", "any": ["wikidata"], "handled": true, "group": "about the thread" },
+      { "say": "And where was he born?", "any": ["yasnaya"], "handled": true, "group": "across topics" },
+      { "say": "What color is the car?", "any": ["red"], "handled": true, "group": "things" },
+      { "say": "thanks", "any": ["welcome"], "handled": true, "group": "social" }
+    ] }
+  ]
+}

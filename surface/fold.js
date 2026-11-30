@@ -1,0 +1,169 @@
+// The Fold's screen. It reads nothing and decides nothing: a message goes to the engine (/api/chat) and what comes back is drawn.
+// Every string from the engine or a giver is set as text, never as markup.
+import { disclosure, el } from "./disclose.js";
+import { fillChoices, askAgain, personaLine, titleOf } from "./personas.js";
+const $ = (id) => document.getElementById(id);
+
+// ---- the chats this browser has seen. The engine holds ONE conversation; only that one can be continued, the others are kept to read.
+const STORE = "fold:chats", MAX_CHATS = 40, MAX_TEXT = 39000;   // the engine takes a message up to 40,000 bytes
+const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) ?? []; } catch { return []; } };
+let chats = load(), shown = null, live = null, engineId = null, busy = false;
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(chats.slice(0, MAX_CHATS))); } catch { /* kept for this visit only */ } };
+
+const toast = (text) => { const t = $("toast"); t.textContent = text; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2400); };
+
+// ---- one message
+function message(m, i = 0, chat = null) {
+  const on = m.role === "user" ? null : m.reply?.personaOn;   // the persona that was on when this reply was made
+  const wrap = el("div", `msg ${m.role}`), av = el("div", "av", m.role === "user" ? "You" : on ? titleOf(on)[0] : "F"), body = el("div", "body");
+  if (on) av.title = `Persona: ${titleOf(on)} (a simulation)`;
+  wrap.append(av, body);
+  if (m.role === "user") { const said = el("div", "ubub", m.text); said.dir = "auto"; body.append(said); if (m.as) body.append(el("div", "asked-as", `as ${titleOf(m.as)}`)); return wrap; }
+  const r = m.reply, asked = chat?.messages.slice(0, i).findLast((x) => x.role === "user");
+  if (on) body.append(personaLine(on));
+  if (r.calc) {
+    const card = el("div", "calc"); card.setAttribute("role", "note");
+    card.append(el("span", "calc-expr", r.calc.expression), el("span", "calc-val", `= ${r.calc.value}`));
+    body.append(card);
+  } else { const a = el("div", r.handled === false || r.error ? "answer gap" : "answer", r.error ? "Something went wrong reading that." : r.text); a.dir = "auto"; body.append(a); }
+  if (r.taken) body.append(el("div", "taken", r.taken));
+  // a persona that was chosen and not applied is said, never passed over
+  if (asked?.as && !on && !r.error) body.append(el("div", "taken", `You asked as ${titleOf(asked.as)}, but the running engine did not apply it. Restart The Fold.`));
+  if (chat) {
+    const history = chat.messages.slice(0, i), question = asked && !asked.file ? asked.text : null;   // an attached file is kept as its name only: its name is not what was said
+    body.append(...disclosure({ m, reply: r, question, history, thread: chat.thread }));
+  }
+  const actions = el("div", "actions");
+  const copy = el("button", "act", "Copy"); copy.type = "button"; copy.onclick = () => navigator.clipboard?.writeText(r.text ?? "").then(() => toast("Copied"), () => toast("Could not copy"));
+  actions.append(copy);
+  if (asked && !asked.file && r.kind !== "read" && !r.error && chat === live) actions.append(askAgain(on, (path) => send(asked.text, null, { persona: path })));
+  if (r.retry && !r.handled) { const again = el("button", "act", "Try again"); again.type = "button"; again.onclick = () => send("/research", null, { persona: asked?.as ?? null }); actions.append(again); }
+  body.append(actions);
+  return wrap;
+}
+// a drawn message is kept, so what the reader has opened stays open when the next message is drawn
+const nodes = new WeakMap();
+const nodeOf = (m, i, chat) => { let n = nodes.get(m); if (!n) { n = message(m, i, chat); nodes.set(m, n); } return n; };
+
+// ---- the screen
+function drawList() {
+  const q = $("chatSearch").value.trim().toLowerCase();
+  $("chats").replaceChildren(...chats.filter((c) => !q || c.messages.some((m) => String(m.text ?? m.reply?.text ?? "").toLowerCase().includes(q))).map((c) => {
+    const b = el("button", `chat${c === shown ? " on" : ""}`); b.type = "button"; b.append(el("span", "ct", c.title)); b.onclick = () => { open(c); closeNav(); }; return b;
+  }));
+}
+function draw() {
+  const empty = !shown?.messages.length, closed = !!shown && shown !== live;
+  $("welcome").hidden = !empty; $("thread").hidden = empty;
+  $("topChat").hidden = empty; $("topChat").textContent = empty ? "" : shown.title;
+  $("threadCol").replaceChildren(...(shown?.messages ?? []).map((m, i) => nodeOf(m, i, shown)));
+  $("closedNote").hidden = !closed; $("composer").hidden = closed;
+  // an empty chat holds the composer in the middle, under the greeting; a conversation holds it at the foot
+  const wrap = $("composerWrap"), home = empty ? $("welcome") : $("footer").parentNode;
+  if (wrap.parentNode !== home) { if (empty) home.append(wrap); else home.insertBefore(wrap, $("footer")); }
+  drawList(); bottom();
+}
+const bottom = () => { const t = $("thread"); t.scrollTop = t.scrollHeight; };
+const open = (c) => { shown = c; draw(); };
+
+async function state() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    engineId = s.id;
+    $("footer").hidden = true;   // the foot of the page says something only when the engine does not answer
+    return s;
+  } catch { $("fText").textContent = "the engine is not answering"; $("footer").hidden = false; return null; }
+}
+
+async function newChat() {
+  if (busy) return toast("Still answering the last message");
+  try { engineId = (await (await fetch("/api/new", { method: "POST" })).json()).id; } catch { return toast("The engine is not answering"); }
+  live = null; shown = null; draw(); closeNav(); $("input").focus();
+}
+
+/** the engine streams what it is doing, then the reply */
+async function ask(text, persona, onStatus) {
+  const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json", accept: "application/x-ndjson" }, body: JSON.stringify({ message: text, persona }) });
+  if (!(res.headers.get("content-type") ?? "").includes("ndjson")) return res.json();
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "", reply = null;
+  for (;;) {
+    const { value, done } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line) continue;
+      const m = JSON.parse(line); if (m.status) onStatus(m.status); if (m.reply) reply = m.reply;
+    }
+  }
+  return reply ?? { error: "no reply" };
+}
+
+// MESSAGES TYPED WHILE A REPLY IS ON ITS WAY are kept, shown, and sent in turn: nothing a person sends is dropped.
+const waiting = [];   // { text, label, persona }
+function drawWaiting() {
+  const box = $("waiting"); box.hidden = !waiting.length;
+  box.replaceChildren(...(!waiting.length ? [] : [el("p", "waiting-head", "Still answering. Waiting to be sent next:"), ...waiting.map((w, i) => {
+    const row = el("div", "waiting-row"), edit = el("button", "act", "Take back"); edit.type = "button";
+    edit.onclick = () => { waiting.splice(i, 1); drawWaiting(); putBack(w); };
+    row.append(el("span", "waiting-text", `“${w.label ?? w.text}”${w.persona ? ` as ${titleOf(w.persona)}` : ""}`), edit);
+    return row;
+  })]));
+}
+/** a message that was not sent goes back into the box, after anything already typed there */
+function putBack(w) {
+  if (w.label) return toast("The file was not sent. Attach it again.");
+  const box = $("input"); box.value = box.value.trim() ? `${box.value}\n${w.text}` : w.text; if (w.persona && !$("persona").value) { $("persona").value = w.persona; showAs(); } grow(); box.focus();
+}
+const sending = (on) => { busy = on; const b = $("send"); b.title = on ? "Send after the current answer" : "Send"; b.setAttribute("aria-label", b.title); };
+
+/** send(text, label?, { persona, queued }): persona is this message's own; without one given, the composer's choice is used */
+async function send(raw, label = null, { persona, queued = false } = {}) {
+  const text = String(raw ?? "").trim(); if (!text) return;
+  if (!queued && shown && shown !== live) return toast("This chat is closed. Start a new one.");
+  const typed = $("input").value.trim() === text, as = persona === undefined ? $("persona").value || null : persona;
+  // only what came out of the box is cleared from it, and the persona chosen for it is used up
+  const used = () => { if (typed) { $("input").value = ""; grow(); } if (persona === undefined) { $("persona").value = ""; showAs(); } };
+  if (busy) { waiting.push({ text, label, persona: as }); used(); return drawWaiting(); }   // the list above the box says so
+  sending(true);
+  if (!live) { live = { thread: engineId, title: (label ?? text).slice(0, 60), messages: [] }; chats.unshift(live); }
+  const chat = live; if (!queued) shown = chat;
+  chat.messages.push({ role: "user", text: label ?? text, ...(label ? { file: true } : {}), ...(as ? { as } : {}) }); used(); draw(); save();
+  const wait = message({ role: "assistant", reply: { text: as ? `Reading ${titleOf(as)}’s prompt…` : "Reading…", handled: true } }); wait.querySelector(".answer").className = "working"; wait.querySelector(".actions").remove();
+  if (shown === chat) { $("threadCol").append(wait); bottom(); }
+  let reply;
+  try { reply = await ask(text, as, (s) => { wait.querySelector(".working").textContent = s; $("stage").textContent = s; }); }
+  catch { reply = { error: "unreachable", text: "I could not reach the engine." }; }
+  chat.messages.push({ role: "assistant", reply }); save();
+  sending(false); wait.remove();
+  if (shown === chat) draw();
+  if (waiting.length && reply.error) { for (const w of waiting.splice(0)) putBack(w); drawWaiting(); return toast("Not sent: the last message failed. Yours is back in the box."); }
+  if (waiting.length) { const next = waiting.shift(); drawWaiting(); return send(next.text, next.label, { persona: next.persona, queued: true }); }
+  $("input").focus();
+}
+
+// ---- wiring
+fillChoices($("persona"), "No persona");
+/** the box says who this one message will be answered as */
+function showAs() { const p = $("persona").value; $("persona").classList.toggle("on", !!p); $("input").placeholder = p ? `Ask ${titleOf(p)} (this message only; simulated)` : "Message the fold"; }
+$("persona").onchange = () => { showAs(); $("input").focus(); };
+const grow = () => { const m = $("input"); m.style.height = "auto"; m.style.height = `${Math.min(m.scrollHeight, 180)}px`; };
+const closeNav = () => { $("app").classList.remove("nav-open"); $("topMenu").setAttribute("aria-expanded", "false"); };
+$("composer").addEventListener("submit", (e) => { e.preventDefault(); send($("input").value); });
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send($("input").value); } });
+$("input").addEventListener("input", grow);
+$("attach").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0]; $("file").value = ""; if (!f) return;
+  if (f.size > MAX_TEXT) return toast("That file is too long to read in one message (about 39 KB at most)");
+  send(await f.text(), `Read this file: ${f.name}`);
+};
+for (const id of ["sideNewChat", "topNew", "closedNew"]) $(id).onclick = newChat;
+$("topMenu").onclick = () => { $("app").classList.add("nav-open"); $("topMenu").setAttribute("aria-expanded", "true"); };
+$("scrim").onclick = closeNav;
+const toggleSide = () => { if ($("app").classList.contains("nav-open")) return closeNav(); const hidden = $("side").classList.toggle("hide"); $("railToggle").classList.toggle("on", !hidden); };
+$("railToggle").onclick = toggleSide; $("sideCollapse").onclick = toggleSide;
+$("railSearch").onclick = () => { $("side").classList.remove("hide"); $("chatSearch").focus(); };
+$("chatSearch").addEventListener("input", drawList);
+$("railTheme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("fold-chat:theme", t); } catch { /* this visit only */ } };
+
+await state();
+live = chats.find((c) => c.thread === engineId) ?? null; shown = live; draw(); $("input").focus();
