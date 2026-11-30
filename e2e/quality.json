@@ -1,0 +1,35 @@
+{
+  "about": "Answers that take more than restating a dictionary: facts held as data, two-step questions, computed ages and orders, and composed accounts. `cite` names what at least one source label must contain; every looked-up reply must name its given. Developer-written, written with the feature: a regression set, not a measure.",
+  "conversations": [
+    { "id": "q-facts", "category": "facts", "turns": [
+      { "say": "Who discovered penicillin?", "any": ["fleming"], "handled": true, "cite": "Wikidata" },
+      { "say": "Who painted the Mona Lisa?", "any": ["leonardo da vinci"], "handled": true, "cite": "Wikidata" },
+      { "say": "Who wrote War and Peace?", "any": ["tolstoy"], "handled": true, "cite": "Wiki" },
+      { "say": "What is the capital of Japan?", "any": ["tokyo"], "handled": true, "cite": "Wikidata" },
+      { "say": "What is the population of France?", "any": ["population of"], "handled": true, "cite": "Wikidata" },
+      { "say": "How tall is Mount Everest?", "any": ["8,8", "29,0"], "handled": true, "cite": "Wikidata" },
+      { "say": "Who directed Jaws?", "any": ["spielberg"], "handled": true, "cite": "Wikidata" },
+      { "say": "What currency does Japan use?", "any": ["yen"], "handled": true, "cite": "Wikidata" },
+      { "say": "Who is the author of Dracula?", "any": ["stoker"], "handled": true, "cite": "Wikidata" }
+    ] },
+    { "id": "q-reason", "category": "reasoning", "turns": [
+      { "say": "How old was Tolstoy when he died?", "any": ["82"], "handled": true, "cite": "Wikidata" },
+      { "say": "Who was older, Tolstoy or Dickens?", "any": ["dickens was older"], "handled": true, "cite": "Wikidata" },
+      { "say": "Was Tolstoy born before Dickens?", "any": ["no"], "handled": true, "cite": "Wikidata" },
+      { "say": "Who is Leo Tolstoy?", "any": ["russian"], "handled": true, "cite": "Wikipedia" },
+      { "say": "When did his wife die?", "any": ["1919"], "handled": true, "cite": "Wikidata" },
+      { "say": "How old was she when she died?", "any": ["75"], "handled": true, "cite": "Wikidata" }
+    ] },
+    { "id": "q-what", "category": "composed", "turns": [
+      { "say": "What is a dog?", "any": ["domestic", "wolf", "canis"], "handled": true, "cite": "Wiktionary", "none": [":."] },
+      { "say": "What is a volcano?", "any": ["rupture", "vent", "crust", "lava"], "handled": true, "cite": "Wiki" },
+      { "say": "What does ephemeral mean?", "any": ["short"], "handled": true, "cite": "Wiktionary", "none": ["the dictionary"] },
+      { "say": "Who is Marie Curie?", "any": ["physic", "chemist"], "handled": true, "cite": "Wikipedia" }
+    ] },
+    { "id": "q-told", "category": "told", "turns": [
+      { "say": "David painted the fence.", "type": "read", "any": [] },
+      { "say": "Who painted the fence?", "any": ["david"], "handled": true, "cite": "what you told me" },
+      { "say": "What day is it?", "any": ["day"], "handled": true, "cite": "clock" }
+    ] }
+  ]
+}

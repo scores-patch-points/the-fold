@@ -1,0 +1,7 @@
+{
+  "khora": "../Zenodotus",
+  "janus": "../janus",
+  "penelope": "../penelope",
+  "pharos": "../pharos",
+  "mathjs": "../khora/node_modules/mathjs"
+}
