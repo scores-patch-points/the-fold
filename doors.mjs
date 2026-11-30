@@ -70,9 +70,9 @@ export function makeDoors({ know = null, janus = null, now = () => new Date(), g
         return { ok: true, text: line, introduce: { text: line, source: "Wikidata" }, cites: [{ label: "Wikidata", id: e.id, url: e.id ? `${WIKIDATA.page}${e.id}` : null }], data: { id: e.id, label: e.label } }; } },
     { name: "wiki", about: "read the opening of a Wikipedia article into the thread (as Wikipedia's words), so questions can be answered from it with its sentences", usage: "/wiki <title>", example: "Tell me about Lethal Weapon", working: (a) => `Reading Wikipedia's article on ${a}…`, fills: ["unknown_referent"], needs: "network", status: () => net(),
       async run({ args }, host) { const title = String(args ?? "").trim(); if (!title) return { ok: false, gap: "needs_argument", text: "Which article?" };
-        const j = await getJson(`https://en.wikipedia.org/w/api.php?${q({ action: "query", prop: "extracts", exintro: "1", explaintext: "1", redirects: "1", titles: title, format: "json", origin: "*" })}`);
+        const j = await getJson(`https://en.wikipedia.org/w/api.php?${q({ action: "query", prop: "extracts", explaintext: "1", redirects: "1", titles: title, format: "json", origin: "*" })}`);
         const page = Object.values(j.query?.pages ?? {})[0], ex = page?.extract; if (!ex || page?.missing !== undefined) return { ok: false, gap: "no_article", text: `Wikipedia has no article called “${title}”.` };
-        const take = sentences(ex).slice(0, 6).join(" ");
+        const take = String(ex).slice(0, 40000);   // the WHOLE article, not the intro
         return { ok: true, text: `I read the opening of Wikipedia's article “${page.title}” into the thread.`, introduce: { text: take, source: "Wikipedia" }, cites: [{ label: "Wikipedia", id: page.title, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(page.title).split(" ").join("_"))}` }] }; } },
     { name: "hunt", about: "declare what the question leaves missing, then read whole Wikipedia pages for the sentences that fill it; the answer is named only if one candidate stands alone, and every candidate is listed", usage: "/hunt <question>", example: "Who wrote War and Peace?", working: () => "Looking through Wikipedia…", fills: ["no_answer"], needs: "network and the void-hunt organ", status: () => (hunt ? net("the givers are not available in this process") : { on: false, why: "the void-hunt organ (native/organs/void-hunt.js) is not in this checkout" }),
       async run({ args }, host) { return host.hunt(args); } },
@@ -82,7 +82,7 @@ export function makeDoors({ know = null, janus = null, now = () => new Date(), g
         const hits = (j.query?.search ?? []).map((x) => x.title).filter(Boolean); if (!hits.length) return { ok: false, gap: "no_match", text: `Wikipedia has nothing that matches “${query}”.` };
         const read = [], introduce = [];
         for (const title of hits.slice(0, 2)) {   // the best two matches are read, each as Wikipedia's words
-          const page = await getJson(`https://en.wikipedia.org/w/api.php?${q({ action: "query", prop: "extracts", exintro: "1", explaintext: "1", redirects: "1", titles: title, format: "json", origin: "*" })}`);
+          const page = await getJson(`https://en.wikipedia.org/w/api.php?${q({ action: "query", prop: "extracts", explaintext: "1", redirects: "1", titles: title, format: "json", origin: "*" })}`);
           const p = Object.values(page.query?.pages ?? {})[0]; if (!p?.extract) continue;
           read.push({ title: p.title, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(p.title).split(" ").join("_"))}` }); introduce.push({ text: sentences(p.extract).slice(0, 6).join(" "), source: "Wikipedia" });
         }

@@ -612,6 +612,13 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     }
     // relational: the engine's answer over the frames
     const qNeg = qRows.some((r) => String(r.feats ?? "").split("|").includes("Polarity=Neg"));   // the question's own polarity mark ("Who did not give ...?")
+    // the question's pronouns are resolved by the SAME probe binding the identity path uses: 'he die' -> 'tolstoy die' for the frame match
+    engine.setWordResolver((form) => {
+      const lf = String(form).toLowerCase();
+      const r = qRows.find((x) => x.upos === "PRON" && String(x.form).toLowerCase() === lf);
+      const ref = r ? refOf(r) : null;
+      return ref ? (engine.S.refByRef.get(ref)?.forms ?? []).map(([f]) => f) : [];
+    });
     let a = await tool("recall", { question: q }, () => engine.answer(q, { polarity: true, neg: qNeg, skip: withdrawn }));
     // the thread may hold the question's own participants in a NEGATED clause ("Mina did not give Jonathan a book"): then the answer is "not Mina", with the sentence
     if (!a.answers?.length && !qNeg) {
