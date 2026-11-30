@@ -473,7 +473,11 @@ function declarativeOf(rows, wh) {
   const aux = rows.find((r) => r.upos === "AUX" && (!wh || r.id > wh.id)); if (!aux || !wh) return null;
   const whNoun = wh.deprel === "det" ? rows.find((r) => r.id === wh.head) : null;
   const after = rows.filter((r) => r.id > aux.id && r !== wh && r !== whNoun && r.upos !== "PUNCT");
-  const verb = after.find((r, i) => i > 0 && S.verbs.has(low(r)) && !["amod", "det", "nummod", "case"].includes(r.deprel)); if (!verb) return null;
+  // the action: a verb the book uses, else the parser's own VERB, else the first open-class word after the subject
+  const verb = after.find((r, i) => i > 0 && S.verbs.has(low(r)) && !["amod", "det", "nummod", "case"].includes(r.deprel))
+    || after.find((r, i) => i > 0 && r.upos === "VERB")
+    || after.find((r, i) => i > 0 && !["PROPN", "PRON", "AUX", "DET", "ADP", "PUNCT", "NUM", "CCONJ", "SCONJ", "PART"].includes(r.upos));
+  if (!verb) return null;
   const subj = after.filter((r) => r.id < verb.id), rest = after.filter((r) => r.id > verb.id); if (!subj.length) return null;
   const forms = S.verbForms.get(low(verb)); const bookForm = forms && forms.size ? [...forms].sort((a, b) => b[1] - a[1])[0][0] : verb.form;
   const doSupport = low(aux) === "do";
@@ -527,7 +531,7 @@ async function readQuestion(q) {
     if (!PART.has(c.panini) && c.deprel !== "nsubj" && c.deprel !== "obj") continue;
     const sub = []; const st = [c]; while (st.length) { const x = st.pop(); sub.push(x); for (const y of kids.get(x.id) ?? []) st.push(y); }
     if (sub.some(isWh)) continue;
-    filled.push({ label: c.panini, head: fold(low(c)), form: c.form, names: sub.filter((x) => x.upos === "PROPN").map((x) => fold(x.form)) });
+    filled.push({ label: c.panini, head: fold(low(c)), form: c.form, pron: c.upos === "PRON", names: sub.filter((x) => x.upos === "PROPN").map((x) => fold(x.form)) });
   }
   const passive = !!kriya && (kids.get(kriya.id) ?? []).some((c) => c.deprel === "aux:pass" || c.deprel === "nsubj:pass");
   return { passive, declarative: decl?.text ?? null, asked: asked.map((r) => r.form).join(" "), rows: rows.map((r) => ({ id: r.id, form: r.form, lemma: r.lemma, upos: r.upos, deprel: r.deprel, head: r.head, panini: r.panini, contested: r.karakaContested ?? null })), wh: (wh ?? wh0)?.form ?? null, kriya: kriya ? low(kriya) : null, kriyaForm: kriya?.form ?? null, copular, gap, gapVia, filled, words: rows.filter((r) => ["NOUN", "PROPN", "VERB", "ADJ"].includes(r.upos)).map((r) => ({ form: r.form, lemma: low(r), upos: r.upos })) };
@@ -536,6 +540,7 @@ async function readQuestion(q) {
 // THE REFERENT RULE: a role filled by a pronoun ("She lives in the village") is the referent the caller resolves it to, never the string "she". The caller (the thread) hands in `resolve(node) -> [the referent's written names]`;
 // without it (the book panel) a pronoun matches only itself, as before.
 let pronounResolver = null;
+let wordResolver = null;   // the QUESTION's pronoun form -> the referent's names (the thread's probe binding), so 'he die' matches a frame's 'tolstoy die'
 const fillerMatches = (want, got) => want.names.length ? want.names.some((n) => got.names.includes(n) || got.head === n) : got.head === want.head || got.names.includes(want.head);
 const address = (span) => (span ? { chars: span, bytes: [S.B[span[0]], S.B[span[1]]] } : null);
 const chapterAt = (pos) => { const c = S.chapters.find((x) => x.start <= pos && pos < x.end); return c ? (c.book === c.title ? c.title : `${c.book} · ${c.title}`) : null; };
@@ -564,7 +569,14 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
   // polarity only, and an affirmed frame is RETRACTED by a later negated one about the same event (same action, every role the negated clause names filled by the same participant).
   const resolved = new Map();   // node -> the folded words of the names of the referent a pronoun role stands for (this question only: what the user settles can change it)
   const stands = (got) => { if (!got.pron || !got.node || !pronounResolver) return []; if (!resolved.has(got.node)) { let ws = []; try { ws = (pronounResolver(got.node) ?? []).flatMap((n) => String(n).split(" ")).map(fold); } catch { /* an unresolvable pronoun matches nothing */ } resolved.set(got.node, ws); } return resolved.get(got.node); };
-  const FM = (want, got) => fillerMatches(want, got) || (stands(got).length > 0 && (want.names.length ? want.names.some((n) => stands(got).includes(n)) : stands(got).includes(want.head)));
+  // the question's own pronoun ("he") is resolved to its referent's names (the thread's probe binding) before matching a frame's role
+  const wantNames = (w) => (w.pron && wordResolver ? (wordResolver(w.form) ?? []).map(fold) : w.names);
+  const FM = (want, got) => {
+    const wn = wantNames(want);
+    const direct = wn.length ? wn.some((n) => (got.names ?? []).includes(n) || got.head === n) : (got.head === want.head || (got.names ?? []).includes(want.head));
+    if (direct || !stands(got).length) return direct;
+    return wn.length ? wn.some((n) => stands(got).includes(n)) : stands(got).includes(want.head);
+  };
   out.retracted = [];
   if (polarity) {
     const sameThing = (g, f) => g.roles.every((w) => !KARAKAS.includes(w.label) || f.roles.some((x) => x.label === w.label && FM(w, x)));
@@ -624,6 +636,6 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
 
 return {
   get S() { return S; }, get HL_HEAD() { return HL_HEAD; }, HL, EN, KARAKAS, PART, PERSPECTIVES,
-  ingest, wordProfile, tokenProfile, textProfile, answer, propositionsOf, egoGraph, clip, setClassOf: (fn) => { classOf = typeof fn === "function" ? fn : null; }, setPronounResolver: (fn) => { pronounResolver = typeof fn === "function" ? fn : null; },
+  ingest, wordProfile, tokenProfile, textProfile, answer, propositionsOf, egoGraph, clip, setClassOf: (fn) => { classOf = typeof fn === "function" ? fn : null; }, setPronounResolver: (fn) => { pronounResolver = typeof fn === "function" ? fn : null; }, setWordResolver: (fn) => { wordResolver = typeof fn === "function" ? fn : null; },
 };
 }
