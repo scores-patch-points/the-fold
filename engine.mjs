@@ -470,7 +470,8 @@ let parser = null, karakaRows = null;
 // a passive or perfect auxiliary kept before it ("Prince Andrew was wounded."). From the rows, never from a pattern.
 function declarativeOf(rows, wh) {
   const low = (r) => (r.lemma ?? r.form).toLowerCase();
-  const aux = rows.find((r) => r.upos === "AUX" && (!wh || r.id > wh.id)); if (!aux || !wh) return null;
+  // do-support: the auxiliary is "do/does/did" even when the parser tags it VERB (the inverted clause is often misread)
+  const aux = rows.find((r) => (r.upos === "AUX" || /^(do|does|did|is|are|was|were|has|have|had|will|shall|can|could|may|might|must|should|would)$/i.test(String(r.lemma ?? r.form))) && (!wh || r.id > wh.id)); if (!aux || !wh) return null;
   const whNoun = wh.deprel === "det" ? rows.find((r) => r.id === wh.head) : null;
   const after = rows.filter((r) => r.id > aux.id && r !== wh && r !== whNoun && r.upos !== "PUNCT");
   // the action: a verb the book uses, else the parser's own VERB, else the first open-class word after the subject
@@ -504,13 +505,21 @@ async function readQuestion(q) {
     const v = rows.find((r) => r.upos === "VERB") ?? rows.find((r) => r !== wh && !["PROPN", "PRON", "AUX", "DET", "ADP", "PUNCT"].includes(r.upos) && S.byKriya.has(low(r)));
     if (v) kriya = v;
   }
+  // THE ACTION MUST BE ONE THE THREAD HAS READ: for a do-support question ("Who did she give a book to?") the parser
+  // offers the auxiliary "do" as the root; the asked action is the token whose lemma is in the thread's own action set
+  // (S.byKriya, built from what it ingested). Never a pattern: the vocabulary is the thread's own.
+  if (kriya && S.byKriya && S.byKriya.size && !S.byKriya.has(low(kriya))) {
+    const cand = rows.find((r) => r !== wh && !["PUNCT", "DET", "ADP", "AUX"].includes(r.upos) && S.byKriya.has(low(r)));
+    if (cand) kriya = cand;
+  }
   const copular = !!kriya && (kids.get(kriya.id) ?? []).some((c) => c.deprel === "cop");
   // the missing role
   let gap = null, gapVia = null;
   if (decl && wh0) {
     const w = wh0.form.toLowerCase();
-    if (WH_KARAKA[w]) { gap = WH_KARAKA[w]; gapVia = `declared: "${w}" asks for ${gap[0]}`; }
-    else if (decl.strandedPrep) { gap = ["sampradāna", "karaṇa", "adhikaraṇa"]; gapVia = `"${w} … ${decl.strandedPrep}": the preposition's role (contested)`; }
+    // a stranded preposition OWNS the role ("Who did she give a book TO?" asks the recipient, not the subject)
+    if (decl.strandedPrep) { gap = ["sampradāna", "karaṇa", "adhikaraṇa"]; gapVia = `"${w} … ${decl.strandedPrep}": the preposition's role`; }
+    else if (WH_KARAKA[w]) { gap = WH_KARAKA[w]; gapVia = `declared: "${w}" asks for ${gap[0]}`; }
     else { gap = ["karman"]; gapVia = `"${w}" after an inverted auxiliary: the clause has its subject, so it asks for the patient`; }
   }
   else if (wh) {
