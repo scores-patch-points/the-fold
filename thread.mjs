@@ -59,6 +59,7 @@ const verbOrgan = await import("../organs/verb-equivalents.js").catch(() => null
 const CODE_ROUTE_T = 0.673;
 const codeRoute = await import("./code-route.mjs").catch(() => null), codeMeaning = await import("./code-meaning.mjs").catch(() => null);
 const langid = await import("../the-fold/langid.mjs").catch(() => null);
+const langPlace = await import("./language-place.mjs").catch(() => null);   // which other language's prior holds a short message's words (the gate's undecided case)
 let identifierWorksP = null, identifierKnown = null;   // whether this priors home has a language identifier at all (the 20-file stand-in has none): tested once, on a fixed English sentence
 const identifierWorks = () => (identifierWorksP ??= Promise.resolve().then(() => langid?.identifyLanguage?.("This is a sentence written in English.")).then((r) => r?.language === "eng").catch(() => false).then((v) => (identifierKnown = v)));
 // the gate loads the language identifier and the lexicons on its first call (a minute on the real priors): warmed when this module loads, so the first message of a conversation does not pay for it
@@ -1072,6 +1073,15 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         const letters = (w) => [...w].filter((ch) => ch.toLowerCase() !== ch.toUpperCase()).length, hasDigit = (w) => [...w].some((ch) => ch >= "0" && ch <= "9"), stops = new Set([".", "!", "?"]);   // a character with two cases is a letter of a cased script (a foreign script was refused above)
         for (let i = 0; i < toks.length; i++) { const w = String(toks[i].form); if (toks[i].upos === "PUNCT" || letters(w) < 2 || hasDigit(w)) continue; const opening = i === 0 || stops.has(String(toks[i - 1].form)); const capital = w[0] !== w[0].toLowerCase(); if (capital && !opening) continue; if (!wordKnown({ form: w })) n++; }
         return n; })() : 0;
+      // THE SAME WORDS ASKED OF THE OTHER LANGUAGES' PRIORS (language-place.mjs; the owner's Spanish loop, 2026-11-24): "quien eres?" is two words English has not met, which no count of three catches, and it was read as English.
+      // For a message the detector did not decide, a prior that holds every readable word and wins the identifier's duel against English by the gate's own floor places it. That is a possibility, not the identifier's answer, so nothing
+      // is read on it (a typed gap beats a guess): the reply names the language, or the languages when several hold the words. Only where the priors home has an identifier.
+      const byPriors = langPlace && g?.gap?.gap === "no_language" && g.gap.evidence === "detector" && await identifierWorks()
+        ? langPlace.placeByPriors(langPlace.readableWords(parser.rowsOf(t) ?? []), t, { declared: "eng", declaredKnows: (w) => wordKnown({ form: w }) }) : null;
+      if (byPriors) {
+        const text = byPriors.language ? `That looks like ${name(byPriors.language) ?? byPriors.language}, but from its words alone, so I haven't read it.` : `I can't tell which language that is: it could be ${listOr(byPriors.candidates.map((s) => name(s) ?? s))}. It isn't English I know, so I haven't read it.`;
+        return { question: t, type: "unread", handled: false, gap: "language_open", text, tools: [], trace: [{ step: "language", language: byPriors.language, candidates: byPriors.candidates, evidence: "priors", gap: "language_open", detail: byPriors.detail }], acts: { working: "unread", open: false, alternatives: [] } };
+      }
       // ANOTHER LANGUAGE WITH A UD PARSER IS ANSWERED IN ITS OWN FOLD (2026-11-29, thread-lang.mjs): the thread keeps one fold per language, built from the same pieces, and a message the gate places in such a language is read into
       // it (a statement) or answered from it (a question: a message that ends in a question mark). Its answers are copied spans of what was said in that language. A language with no parser stays the typed gap below.
       if (placedElsewhere) {
