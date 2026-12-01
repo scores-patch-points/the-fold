@@ -13,6 +13,7 @@
 import { weaveOne } from "./record.mjs";
 import { kinRuleOf } from "./janus-lint.mjs";
 import { given, kept } from "./givens.mjs";
+import { officeHolder } from "./office-holder.mjs";
 
 const UA = "khora-chat/0.1 (read-only research doors)";
 const CACHE = new Map(), TTL = 10 * 60e3, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,6 +73,9 @@ export function makeDoors({ corpus = null, know = null, janus = null, now = () =
         const line = `${e.label ?? name}: ${e.description}.`;
         host.setQid([e.label, name, ...String(e.label ?? "").split(" ")], e.id);
         return { ok: true, text: line, introduce: { text: line, source: "Wikidata" }, cites: [given("Wikidata", { id: e.id, url: e.id ? `${WIKIDATA.page}${e.id}` : null, quote: line })], data: { id: e.id, label: e.label, candidates: (e.candidates ?? []).slice(0, 10) } }; } },
+    { name: "officeholder", about: "who holds an office now, by what it is called (Wikidata: the person whose position-held statement for it has a start and no end), with the start date and the other offices of that name", usage: "/officeholder <office>", example: "Who is the president?", working: (a) => `Looking up who holds the office of ${typeof a === "string" ? a : a?.description} on Wikidata…`, fills: ["unknown_description"], needs: "network", status: () => net(),
+      async run({ args }, host) { const a = typeof args === "object" && args ? args : { description: args }, desc = String(a.description ?? "").trim(); if (!desc) return { ok: false, gap: "needs_argument", text: "Which office?" };
+        const r = await officeHolder(desc, { getJson, now: now(), places: a.places ?? [], context: a.context ?? [] }); if (r.ok && r.holder) host?.setQid?.([r.holder.label, ...String(r.holder.label).split(" ")], r.holder.id); return r; } },
     { name: "wiki", about: "read the opening of a Wikipedia article into the thread (as Wikipedia's words), so questions can be answered from it with its sentences", usage: "/wiki <title>", example: "Tell me about Lethal Weapon", working: (a) => `Reading Wikipedia's article on ${a}…`, fills: ["unknown_referent"], needs: "network", status: () => net(),
       async run({ args }, host) { const title = String(args ?? "").trim(); if (!title) return { ok: false, gap: "needs_argument", text: "Which article?" };
         const j = await getJson(`https://en.wikipedia.org/w/api.php?${q({ action: "query", prop: "extracts", explaintext: "1", redirects: "1", titles: title, format: "json", origin: "*" })}`);
@@ -158,7 +162,7 @@ export function makeDoors({ corpus = null, know = null, janus = null, now = () =
     if (!st.on) out = { ok: false, gap: "door_off", text: `/${d.name} is off: ${st.why}.`, cites: [] };
     else { try { out = await d.run({ args }, host); } catch (e) { out = e?.rate ? { ok: false, gap: "rate_limited", text: `The service behind /${d.name} asked me to slow down; try again in a minute.`, cites: [] } : { ok: false, gap: "door_unreachable", text: `/${d.name} could not be reached (${String(e?.message ?? e).slice(0, 80)}).`, cites: [] }; } }
     const rec = { door: d.name, args, ok: !!out.ok, ...(out.gap ? { gap: out.gap } : {}), cites: out.cites ?? [], ...out };
-    if (log) { try { weaveOne(log, { cell: "INS·Figure", kind: "tool", addr: `tool:${threadId}:${++n}`, body: { thread: threadId, door: d.name, args: String(args ?? ""), ok: !!out.ok, ...(out.gap ? { gap: out.gap } : {}), cites: (out.cites ?? []).map((c) => ({ label: c.label, ...(c.id ? { id: c.id } : {}), ...(c.url ? { url: c.url } : {}) })) } }); } catch { /* the record is additive; a miss never blocks an answer */ } }
+    if (log) { try { weaveOne(log, { cell: "INS·Figure", kind: "tool", addr: `tool:${threadId}:${++n}`, body: { thread: threadId, door: d.name, args: typeof args === "object" && args ? JSON.stringify(args) : String(args ?? ""), ok: !!out.ok, ...(out.gap ? { gap: out.gap } : {}), cites: (out.cites ?? []).map((c) => ({ label: c.label, ...(c.id ? { id: c.id } : {}), ...(c.url ? { url: c.url } : {}) })) } }); } catch { /* the record is additive; a miss never blocks an answer */ } }
     return rec;
   }
   return { list, get, fillers, call, names: () => defs.map((d) => d.name) };
