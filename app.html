@@ -112,10 +112,12 @@ function asks(b) {
   const items = b.sample.map((x) => `<div class="cl"><span class="tag">${x.negative ? "should not" : x.modal ? "can / should" : "does"}</span>${x.conditional ? ` <span class="tag">only if</span>` : ""} ${esc(x.text)}</div>`).join("");
   return `<details class="reason"><summary>What this prompt asks of me (${b.total})</summary><div class="why">${items}${b.total > b.sample.length ? `<div class="by">and ${b.total - b.sample.length} more in the prompt</div>` : ""}</div></details>`;
 }
+// how a reply was read, when it says: rows of what was looked at, behind their own disclosure, never part of the reply
+const trail = (d) => (d?.rows?.length ? `<details class="reason"><summary>${esc(d.title ?? "What I looked at")} (${d.rows.length})</summary><div class="why">${d.rows.map((x) => `<div><span class="tag">${esc(x.rung)}</span> ${esc(x.where)}: ${esc(x.verdict)}</div>`).join("")}</div></details>` : "");
 function bot(r) {
   const text = r.error ? "Something went wrong reading that." : r.text;
   const inner = r.error ? "" : used(r) + considered(r.thought);
-  const t = turn("bot", `<div class="av">${esc(initial)}</div><div class="body"><div class="text">${esc(text)}${r.error ? "" : marks(r.cites)}</div>${r.taken ? `<div class="taken">${esc(r.taken)}</div>` : ""}${r.error ? "" : chips(r.cites)}<div class="acts"><button data-a="copy">Copy</button>${r.retry && !r.handled ? `<button data-a="again">Try again</button>` : ""}</div>${inner ? `<details class="reason"><summary>Reasoning</summary><div class="why">${inner}</div></details>` : ""}${asks(r.behaviours)}</div>`);
+  const t = turn("bot", `<div class="av">${esc(initial)}</div><div class="body"><div class="text">${esc(text)}${r.error ? "" : marks(r.cites)}</div>${r.taken ? `<div class="taken">${esc(r.taken)}</div>` : ""}${r.error ? "" : chips(r.cites)}<div class="acts"><button data-a="copy">Copy</button>${r.retry && !r.handled ? `<button data-a="again">Try again</button>` : ""}</div>${r.error ? "" : trail(r.detail)}${inner ? `<details class="reason"><summary>Reasoning</summary><div class="why">${inner}</div></details>` : ""}${asks(r.behaviours)}</div>`);
   t.dataset.text = text; return t;
 }
 $("thread").addEventListener("click", (e) => {

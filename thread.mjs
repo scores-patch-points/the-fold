@@ -750,6 +750,30 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         const tie = (cast?.edges ?? []).filter((e) => ["apposition", "predicate", "title"].includes(e.type) && ((nom.has(e.a) && !nom.has(e.b)) || (nom.has(e.b) && !nom.has(e.a)))).map((e) => (nom.has(e.a) ? e.b : e.a)).map((r) => cast.referents.find((x) => x.ref === r)).filter((x) => x && x.kind === "name").sort((a, b) => b.mentions - a.mentions)[0];
         trace.push({ step: "description", head, tied: tie?.ref ?? null });
         if (tie) return done({ type: "identity", handled: true, ref: tie.ref, text: `${tie.forms[0][0]}.`, evidence: [{ order: tie.first, text: S.rowsOf.get(tie.first)?.text }].filter((x) => x.text) });
+        // A PERSON ASKED FOR BY DESCRIPTION is a gap with a shape, `unknown_description`; no door is named here. The doors DECLARED to fill that shape are tried in turn (doors.mjs `fills`), each handed what the reader marked: the
+        // description (the head and the words hung on it before it: "prime minister"), the places the question itself names (the reader's nmod under the head) and the names the thread already holds. Which country is meant is the
+        // giver's to weigh by that evidence, and where there is none it says so and asks; the answer to that question is the next message (`asked.kind === "describe"`). Only where givers are available.
+        if (know) {
+          const part = (r) => [...qRows.filter((x) => x.head === r.id && ["flat", "compound"].includes(String(x.deprel).split(":")[0])), r].sort((a, b) => a.id - b.id).map((x) => x.form).join(" ");
+          const desc = [...qRows.filter((r) => r.head === tgt.id && r.id < tgt.id && ["compound", "amod"].includes(String(r.deprel).split(":")[0]) && ["NOUN", "PROPN", "ADJ"].includes(r.upos)).map((r) => lemma(r)), head].join(" ");
+          const places = qRows.filter((r) => r.head === tgt.id && String(r.deprel).split(":")[0] === "nmod" && r.deprel !== "nmod:poss" && ["PROPN", "NOUN"].includes(r.upos)).map(part);
+          const context = [...new Set((cast?.referents ?? []).filter((b) => b.kind === "name").flatMap((b) => (b.forms ?? []).map((f) => f[0])).filter(Boolean))];
+          const fillers = doors.fillers("unknown_description");
+          for (const dn of fillers) {
+            const out = lastOut = await callDoor(dn, { description: desc, places, context }); trace.push({ step: "description_gap", door: dn, description: desc, places, ok: out.ok, gap: out.gap ?? null, basis: out.basis ?? null });
+            if (!out.ok && out.gap === "no_such_office_there") return done({ type: "identity", handled: false, gap: out.gap, text: out.text, cites: [], detail: { title: "How I read the question", rows: [{ rung: "you asked", where: q, verdict: `a person asked for by description: “${desc}” of ${places.join(" or ")}` }, ...(out.trail ?? [])] } });
+            if (!out.ok) continue;
+            noteRef(askSig(), { door: dn, name: desc, label: String(out.text ?? "").slice(0, 80), id: out.data?.id ?? out.data?.holder ?? null, claim: null, orders: [], candidates: [] });
+            if (out.asks) asked = { kind: "describe", question: q, rows: qRows, description: desc };
+            return done({ type: "identity", handled: true, door: dn, text: out.text, cites: out.cites ?? [], ...(out.data ? { data: out.data } : {}),
+              detail: { title: "How I read the question", rows: [
+                { rung: "you asked", where: q, verdict: `the question word is “${lemma(wh)}”, and what is asked about is the common noun “${head}”${desc !== head ? ` (read with the words the reader hangs on it: “${desc}”)` : ""}, not a name` },
+                { rung: "in the thread", where: `nothing you told me ties “${head}” to a name`, verdict: "so it is not known from what you said, and it cannot be answered from the thread" },
+                { rung: "the gap", where: "a person, asked for by description", verdict: `the doors declared to fill that shape are tried in turn: ${fillers.map((n) => `/${n} (${doors.get(n)?.about})`).join("; ")}` },
+                { rung: "handed over", where: `the description “${desc}”`, verdict: `${places.length ? `the places the question names: ${places.join(", ")}` : "no place named in the question"}; ${context.length} name${context.length === 1 ? "" : "s"} the thread already holds` },
+                ...(out.trail ?? [])] } });
+          }
+        }
         return done({ type: "identity", handled: false, gap: "unknown_description", text: `I haven't been told who the ${head} is. If you mean the current one, that changes over time, and I have no source for it.` });
       }
       if (tgt) {
@@ -1217,6 +1241,14 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       else { const pend = asked, ws = contentOf(rows), c = pickReferent(pend.candidates, ws);
         if (c) { asked = null; const line = await takeChosen(c, pend.name, pend.candidates); return { question: t, type: "reference", handled: true, text: line, from: "Wikidata", tools: [], cites: [], trace: [{ step: "chosen", of: pend.name, label: c.label, by: "your words hold in its description and in no other's" }], acts: { working: "answer", open: false, alternatives: [] } }; }
         return { question: t, type: "clarify", handled: false, gap: "referent_open", text: `None of them has ${ws.length ? ws.map((w) => `“${w}”`).join(" or ") : "that"} alone in its description. Which did you mean: ${pend.candidates.map((x) => `${x.label} (${x.description ?? "no description"})`).join("; ")}?`, tools: [], cites: [], trace: [{ step: "chosen", of: pend.name, none: ws }], acts: { working: "fragment", open: true, alternatives: [] } }; }
+    }
+    if (asked && j.working === "fragment" && asked.kind === "describe") {   // "which country?" answered by a place: the question is asked again with it ("who is the president of France?")
+      const pending = asked; asked = null;
+      let end = rows.length; while (end > 0 && rows[end - 1].upos === "PUNCT") end--;
+      let e2 = pending.rows.length; while (e2 > 0 && pending.rows[e2 - 1].upos === "PUNCT") e2--;
+      const fill = detok(rows.slice(0, end).map((r) => r.form)), rebuilt = `${detok(pending.rows.slice(0, e2).map((r) => r.form))} of ${fill}?`;
+      const inner = await turn(rebuilt, { ...opts });
+      return inner ? { ...inner, paired: { question: pending.question, answer: fill, rebuilt }, trace: [{ step: "paired", asked: pending.question, answer: fill, rebuilt }, ...(inner.trace ?? [])] } : inner;
     }
     if (asked && j.working === "fragment" && asked.kind === "which") {
       const pending = asked, pron = pending.rows.find((r) => r.id === pending.row);
