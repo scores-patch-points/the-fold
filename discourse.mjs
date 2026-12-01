@@ -24,7 +24,10 @@ export const HELD = Object.freeze(["supported", "licensed"]);
 export const NAME_TAIL = Object.freeze(["NOUN", "ADJ", "VERB", "PROPN", "X"]);
 
 const lc = (s) => String(s ?? "").toLowerCase();
-const clip = (s, n = 160) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+// runs of white space become one space, and the ends are trimmed
+const squeeze = (s) => { let o = "", gap = false; for (const ch of String(s ?? "")) { if (ch.trim() === "") { gap = o !== ""; continue; } if (gap) o += " "; gap = false; o += ch; } return o; };
+const withoutTail = (s) => { let e = s.length; while (e > 0 && (s[e - 1] === "." || s[e - 1].trim() === "")) e--; return s.slice(0, e); };   // a reply without its final periods
+const clip = (s, n = 160) => { const t = squeeze(s); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const actLabel = (a) => LABEL.eng[a] ?? a ?? "something I couldn't place";
 const markWords = (ms) => (ms ?? []).map((k) => MARK_TEXT.eng[k] ?? k.replaceAll("_", " "));
@@ -119,7 +122,7 @@ export function theoryOf({ ledger = [], claims = [], claimsOn = true, state = nu
     add("K3", "An answer that rests on a giver's claim is not simply held as true once the person pushes back on it", f, ev); }
 
   // K4: an answer that was pushed back on is not given again unchanged. The disputed answer is the reply just before the push-back; only answers count (a lookup, a recall), never "Noted."
-  { const f = [], ev = [], text = (r) => lc(r?.reply?.text).replace(/[.\s]+$/, ""), answered = (r) => ANSWER_TYPES.includes(r?.reply?.type) && !!r.reply.handled && !!text(r);
+  { const f = [], ev = [], text = (r) => withoutTail(lc(r?.reply?.text)), answered = (r) => ANSWER_TYPES.includes(r?.reply?.type) && !!r.reply.handled && !!text(r);
     ledger.forEach((r, j) => { if (!j || !isDispute(r) || !answered(ledger[j - 1])) return; const was = ledger[j - 1];
       for (const later of ledger.slice(j + 1)) if (answered(later) && !isDispute(later) && (text(later).includes(text(was)) || text(was).includes(text(later)))) { f.push(later.n); ev.push(`turn ${later.n}: said again what turn ${was.n} said (“${clip(later.reply.text, 60)}”), after you pushed back at turn ${r.n}`); } });
     add("K4", "After the person pushes back on an answer, the chat does not give the same answer again unchanged", [...new Set(f)], ev); }
