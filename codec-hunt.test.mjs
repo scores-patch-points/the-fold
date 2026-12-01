@@ -52,7 +52,7 @@ test("a local treebank is buildable without any download; one that forbids deriv
   assert.equal(none.gap, "no_codec_source"); assert.match(none.why, /never substituted/);
 });
 test("held, in progress, unknown language, unknown kind (an analogy), and a code language are each said", T, async () => {
-  const cache = tmp(); fs.writeFileSync(path.join(cache, "ud-parser-por-x.json.gz"), "x");
+  const cache = tmp(); fs.writeFileSync(path.join(cache, "ud-parser-por-x.json.gz"), "x"); fs.writeFileSync(path.join(cache, "ud-tokenizer-por.json.gz"), "x");   // held: a parser AND its tokenizer (main, 2026-11-30: without one a text is read bare)
   assert.equal((await M.huntCodec({ kind: "ud", name: "por" }, { cache, priorsDir: tmp(), stems: STEMS, remote: false })).status, "have");
   const c2 = tmp(); fs.writeFileSync(path.join(c2, ".vendoring-ita"), "1"); assert.equal((await M.huntCodec({ kind: "ud", name: "ita" }, { cache: c2, priorsDir: tmp(), stems: STEMS, remote: false })).status, "in_progress");
   assert.equal((await M.huntCodec({ kind: "ud", name: "klingon" }, { cache: tmp(), priorsDir: tmp(), stems: STEMS, remote: false })).gap, "unknown_language");
@@ -62,7 +62,7 @@ test("held, in progress, unknown language, unknown kind (an analogy), and a code
   assert.equal(M.fishCodec(code, { consent: true }).gap, "kind_not_fishable");
 });
 const fakeSpawn = (summary, status = 0) => (cmd, args, opts) => { const e = new EventEmitter(); e.stdout = new EventEmitter(); e.stderr = new EventEmitter(); const out = args.find((a) => a.startsWith("--out=")).slice(6), code = args.find((a) => a.startsWith("--code=")).slice(7);
-  setImmediate(() => { if (status === 0) { fs.writeFileSync(path.join(out, `ud-parser-${code}-x.json.gz`), "p"); fs.writeFileSync(path.join(out, `ud-summary-${code}.json`), JSON.stringify(summary)); } else e.stderr.emit("data", "boom"); e.emit("close", status); }); return e; };
+  setImmediate(() => { if (status === 0) { fs.writeFileSync(path.join(out, `ud-parser-${code}-x.json.gz`), "p"); fs.writeFileSync(path.join(out, `ud-tokenizer-${code}.json.gz`), "t"); fs.writeFileSync(path.join(out, `ud-summary-${code}.json`), JSON.stringify(summary)); } else e.stderr.emit("data", "boom"); e.emit("close", status); }); return e; };
 const SUMMARY = { code: "por", parser: { heldOut: 1000, words: 20000, upos: 96.1, uas: 85.0, las: 80.2 }, grammar: { heldOut: 300, orderKendallTau: 0.7, formTableHit: 81.3 } };
 test("fishing: a download waits for the yes (or for the licence flag); a build writes a receipt that carries the round trip and is admitted as a codec only with both directions scored", T, async () => {
   const cache = tmp(), h = await M.huntCodec({ kind: "ud", name: "por" }, { cache, udDirs: [], priorsDir: tmp(), stems: STEMS, manifest: null, ...gh(REPOS) });
