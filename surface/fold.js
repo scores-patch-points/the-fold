@@ -25,7 +25,8 @@ function message(m, i = 0, chat = null) {
     const card = el("div", "calc"); card.setAttribute("role", "note");
     card.append(el("span", "calc-expr", r.calc.expression), el("span", "calc-val", `= ${r.calc.value}`));
     body.append(card);
-  } else { const a = el("div", r.handled === false || r.error ? "answer gap" : "answer", r.error ? "Something went wrong reading that." : r.text); a.dir = "auto"; body.append(a); }
+  } else { const a = el("div", "answer",   // every reply is drawn one way: whether it could answer is said in its words, not by a second style
+       r.error ? "Something went wrong reading that." : r.text); a.dir = "auto"; body.append(a); }
   if (r.taken) body.append(el("div", "taken", r.taken));
   // a persona that was chosen and not applied is said, never passed over
   if (asked?.as && !on && !r.error) body.append(el("div", "taken", `You asked as ${titleOf(asked.as)}, but the running engine did not apply it. Restart The Fold.`));
@@ -82,8 +83,8 @@ async function newChat() {
 }
 
 /** the engine streams what it is doing, then the reply */
-async function ask(text, persona, onStatus) {
-  const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json", accept: "application/x-ndjson" }, body: JSON.stringify({ message: text, persona }) });
+async function ask(text, persona, onStatus, attached = false) {
+  const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json", accept: "application/x-ndjson" }, body: JSON.stringify({ message: text, persona, ...(attached ? { attached: true } : {}) }) });
   if (!(res.headers.get("content-type") ?? "").includes("ndjson")) return res.json();
   const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "", reply = null;
   for (;;) {
@@ -130,7 +131,7 @@ async function send(raw, label = null, { persona, queued = false } = {}) {
   const wait = message({ role: "assistant", reply: { text: as ? `Reading ${titleOf(as)}’s prompt…` : "Reading…", handled: true } }); wait.querySelector(".answer").className = "working"; wait.querySelector(".actions").remove();
   if (shown === chat) { $("threadCol").append(wait); bottom(); }
   let reply;
-  try { reply = await ask(text, as, (s) => { wait.querySelector(".working").textContent = s; $("stage").textContent = s; }); }
+  try { reply = await ask(text, as, (s) => { wait.querySelector(".working").textContent = s; $("stage").textContent = s; }, !!label); }
   catch { reply = { error: "unreachable", text: "I could not reach the engine." }; }
   chat.messages.push({ role: "assistant", reply }); save();
   sending(false); wait.remove();

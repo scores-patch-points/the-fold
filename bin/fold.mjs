@@ -4,6 +4,7 @@
 //   PORT (or FOLD_PORT)          the port
 //   FOLD_PINS_FROM=<dir>         resolve the pins beside another checkout of The Fold (e.g. ~/nexus/the-fold) instead of beside this one
 //   CHAT_PHAROS_DIR=<dir>        the log (default: the engine's own, ~/.pharos/fold-demo)
+//   FOLD_SEAL=1                  keep that folder encrypted at rest (PHAROS_KEY_CMD may name a system keystore; else a key file under your configuration folder)
 // The engine (khora native/chat/server.mjs) runs in this process on a private loopback port; this server hands it only /api/*.
 import fs from "node:fs";
 import http from "node:http";
@@ -14,7 +15,7 @@ import { resolveSegments, hostAllowed, MIME } from "../server.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SURFACE = path.join(ROOT, "surface"), BRAND = path.join(ROOT, "brand");
-const API = new Set(["/api/chat", "/api/new", "/api/state", "/api/doors", "/api/disclose", "/api/personas", "/api/persona"]);
+const API = new Set(["/api/chat", "/api/new", "/api/state", "/api/doors", "/api/disclose", "/api/personas", "/api/persona", "/api/privacy"]);
 
 const pins = JSON.parse(fs.readFileSync(path.join(ROOT, "fold.json"), "utf8"));
 const base = process.env.FOLD_PINS_FROM ? path.resolve(process.env.FOLD_PINS_FROM) : ROOT;
@@ -32,6 +33,12 @@ process.env.MATHJS_DIR ||= at.mathjs;
 // NO MODEL, of any kind: the engine can call a local embedding service (for a near verb or a near passage). The Fold points it nowhere, so those steps are a typed gap in the trace.
 // FOLD_EMBEDDER=<url> turns an embedding service on, deliberately.
 process.env.OLLAMA_URL = process.env.FOLD_EMBEDDER || "http://127.0.0.1:1";
+
+// FOLD_SEAL: the log folder is kept encrypted at rest (pharos lib/disk.mjs), sealed before anything writes to it; if it cannot be, the chat does not start
+if (process.env.FOLD_SEAL === "1") {
+  try { const { sealDir } = await import(pathToFileURL(path.join(at.pharos, "lib", "disk.mjs")).href); if (!process.env.CHAT_PHAROS_DIR) throw new Error("set CHAT_PHAROS_DIR"); sealDir(process.env.CHAT_PHAROS_DIR); }
+  catch (e) { console.error(`the-fold: the log could not be sealed, so nothing is started: ${String(e?.message ?? e).split("\n")[0]}`); process.exit(1); }
+}
 
 const PORT = Number(process.env.FOLD_PORT || process.env.PORT || 8814);
 const freePort = () => new Promise((ok, no) => { const s = net.createServer(); s.once("error", no); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });

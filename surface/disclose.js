@@ -395,10 +395,11 @@ export function disclosure({ m, reply, question, history, thread }) {
   const o = originOf(reply, ctx.sources), line = el("p", `dx-origin dx-o-${o.kind}`);
   add(line, el("span", "dx-tag", o.tag), " ", o.parts.map((p) => (typeof p === "string" ? p : own(button("dx-src", p.text, (b) => (p.all ? openList(ctx, p.all, b) : openSource(ctx, p.source, b)))))));
   if (reply.error) return [line, el("p", "dx-note dx-warn", reply.error)];
+  const named = o.tag ? [line] : [];
   const how = level("dx-level dx-how", "How this was answered", "", (inner) => {
     add(inner, add(el("ol", "dx-steps"), plainSteps(reply, ctx.sources).map((s) => el("li", "", s))),
       level("dx-level", "Sources, tools and checks", "", (more) => details(more, ctx)),
       level("dx-level", "Every word of the answer, parsed", "", (more) => wordsPanel(more, ctx)));
   });
-  return [line, how];
+  return [...named, how];
 }
