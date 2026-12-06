@@ -123,20 +123,15 @@ export function originOf(reply, sources) {
   const yours = (s) => { const t = s.texts.find((x) => !x.asked) ?? s.texts[0]; return t ? [ref(s, `“${shorten(t.text, 80)}”`), s.texts.length > 1 ? ` and ${s.texts.length - 1} more of your sentences` : ""] : [ref(s)]; };
   const say = (kind, tag, ...parts) => ({ kind, tag, parts: parts.flat().filter((p) => p !== "") });
 
+  if (reply.mode === "creative") return say("own", "Creative", "Past what you told me, this is made up.");
   if (reply.error) return say("none", "Error", "Something went wrong while answering, so there is no source to show.");
   if (reply.calc) return say("computed", "Computed", "From the sum in your message, by ", computed[0] ? ref(computed[0], computed[0].short ?? computed[0].name) : reply.calc.by);
   if (reply.kind === "read") {
     if (!told[0]) return say("told", "Told by you", "Read from what you sent.");
     return say("told", "Told by you", reply.facts?.length ? "Noted from your message: " : "I read your message and found no action to hold: ", yours(told[0]));
   }
-  if (reply.handled === false) {
-    if (looked.length) return say("none", "No answer", "I looked in ", named(looked, 1), " and could not answer from it.");
-    if (told.length) return say("none", "No answer", "It touches on what you told me: ", yours(told[0]), ".");
-    if (own.length) return say("none", "No answer", "I looked in ", named(own, 1), " and found no sentence that answers it.");
-    if (computed.length) return say("none", "No answer", "Checked with ", named(computed), ".");
-    const tried = (reply.tools ?? []).some((t) => LOOKUP_TOOLS.includes(t.name));
-    return say("none", "No answer", tried ? "A lookup was tried and brought back nothing to cite." : "Nothing was looked up. These are the fold’s own words.");
-  }
+  // a reply that could not answer names what it rests on like any other, and says nothing about itself where there is nothing to name
+  if (reply.handled === false && !looked.length && !told.length && !computed.length && !own.length) return say("none", "");
   if (looked.length && told.length) return say("looked", "You and a lookup", "From what you told me, and from ", named(looked));
   if (looked.length) return say("looked", "Looked up", named(looked));
   if (told.length) return say("told", "Told by you", yours(told[0]));
