@@ -3,6 +3,8 @@
 // What you say is read into the thread's fold; what you ask is answered from it (thread.mjs); everything is written to pharos
 // (record.mjs). The same engine runs the book panel. The givers (the hyperlexicon, the dictionary, Wikidata) are reached only for what
 // the thread cannot say, and a reply that used one says so.
+process.env.FOLD_PHRASES ||= "1";
+import * as PRIVACY from "./privacy.mjs";   // first: the door out is shut to the person's setting before anything else loads
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -64,6 +66,9 @@ http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/discourse") return json(res, 200, thread.discourse());
   if (req.method === "GET" && url.pathname === "/discourse-panel.js") { res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }); return res.end(fs.readFileSync(path.join(HERE, "discourse-panel.js"), "utf8")); }
   if (req.method === "GET" && url.pathname === "/api/state") return json(res, 200, { ...thread.state(), pharos: LOG_DIR, givers: !!know, math: MATH, persona: personaCard() });
+  // PRIVACY: whether this chat may ask the internet at all, and which sources; and what was asked of the door lately
+  if (req.method === "GET" && url.pathname === "/api/privacy") return json(res, 200, PRIVACY.view());
+  if (req.method === "POST" && url.pathname === "/api/privacy") { try { return json(res, 200, PRIVACY.change(JSON.parse((await body(req)) || "{}"))); } catch (e) { return json(res, 400, { error: String(e?.message ?? e).slice(0, 200) }); } }
   // PERSONAS: the list is the collection's file tree (names only); choosing one fetches that ONE prompt (size-capped, cached, read as text, never run)
   if (req.method === "POST" && url.pathname === "/api/new") { thread = await makeThread({ hl: HL, know, janus, log }); if (personaNow) await thread.setPersona(personaNow); return json(res, 200, { id: thread.id }); }
   if (req.method === "GET" && url.pathname === "/api/doors") return json(res, 200, { doors: thread.doors() });
@@ -85,11 +90,16 @@ http.createServer(async (req, res) => {
       if (!text) return json(res, 200, { role: "assistant", text: "" });
       if (stream) res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-cache" });
       // `persona` in the message: a path, or null for none. Left out: whatever the thread holds (app.html sets it through /api/persona).
+      let heldBack = 0;
       const { r, card, cites } = await inTurn(async () => {
         if (sent.persona !== undefined && !(await usePersona(sent.persona || null))) throw new Error("that persona is not in the collection");
-        const r = await thread.turn(text, { onStatus: stream ? (t) => res.write(`${JSON.stringify({ status: t })}\n`) : undefined });
+        const before = PRIVACY.heldBack();
+        const r = await thread.turn(text, { attached: sent.attached === true, onStatus: stream ? (t) => res.write(`${JSON.stringify({ status: t })}\n`) : undefined });
+        heldBack = PRIVACY.heldBack() - before;
         return { r, card: personaCard(), cites: personaCites(r.cites ?? [], r.text) };
       });
+      // a reply that went without a source because of the privacy setting says so
+      if (r.handled === false && heldBack > 0 && !String(r.text).includes("local only")) r.text = `${r.text} (Your privacy settings held back ${heldBack === 1 ? "a lookup" : `${heldBack} lookups`}.)`;
       let payload;
       if (r.type === "read") {
         const n = weaveSay(log, thread.id, text, r, thread.engine.S.read?.cast);
@@ -98,7 +108,7 @@ http.createServer(async (req, res) => {
         weaveQuestion(log, r);
         // a sentence a giver supplied (Wikidata, Wikipedia) went into the thread as the giver's: it is written as such, never as the user's
         for (const g of r.introduced ?? []) weaveSay(log, thread.id, g.text, g.read, thread.engine.S.read?.cast, { given: g.source });
-        payload = { role: "assistant", kind: r.type, handled: r.handled, text: r.text, evidence: r.evidence ?? [], trace: r.trace ?? [], tools: r.tools ?? [], from: r.from ?? null, gap: r.gap ?? null, persona: r.persona ?? null, thought: r.thought ?? null, cites, personaOn: card, calc: r.calc ?? null, working: r.working ?? null, retry: !!r.research, taken: r.taken ?? null, acts: r.acts ?? null, ...(r.detail ? { detail: r.detail } : {}) };
+        payload = { role: "assistant", kind: r.type, mode: r.mode ?? "grounded", handled: r.handled, text: r.text, evidence: r.evidence ?? [], trace: r.trace ?? [], tools: r.tools ?? [], from: r.from ?? null, gap: r.gap ?? null, persona: r.persona ?? null, thought: r.thought ?? null, cites, personaOn: card, calc: r.calc ?? null, working: r.working ?? null, retry: !!r.research, taken: r.taken ?? null, acts: r.acts ?? null, ...(r.detail ? { detail: r.detail } : {}) };
       }
       if (stream) { res.write(`${JSON.stringify({ reply: payload })}\n`); return res.end(); }
       return json(res, 200, payload);

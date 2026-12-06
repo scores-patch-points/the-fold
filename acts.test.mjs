@@ -82,3 +82,11 @@ test("a known greeting or thanks outranks a lone question mark; a question word 
   const how = verdict([row(1, "how", "ADV"), row(2, "are", "AUX"), row(3, "you", "PRON", { deprel: "nsubj", head: 2 }), Q], { small: true, wh: true });
   assert.equal(how.working, "question", "“how are you?” keeps its question word");
 });
+
+test("a clause with its subject left out is a telling; question marks alone point back at what came before", () => {
+  const r = (form, upos, deprel, id) => ({ form, upos, deprel, id, feats: "" });
+  assert.equal(judge(candidates(marksOf([r("Be", "AUX", "cop", 1), r("back", "ADV", "root", 2), r(".", "PUNCT", "punct", 3)]))).working, "statement");
+  assert.equal(judge(candidates(marksOf([r("?", "PUNCT", "root", 1), r("?", "PUNCT", "punct", 2)]))).working, "repair");
+  // beside a question mark the left-out subject is no evidence of a telling
+  assert.deepEqual(candidates(marksOf([r("Coming", "VERB", "root", 1), r("?", "PUNCT", "punct", 2)])).map((c) => c.act), ["question"]);
+});

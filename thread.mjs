@@ -13,8 +13,23 @@
 //   definition  "what is a dog?"           the givers' definition (kaikki / hyperlexicon), label it so
 // No model anywhere. The fold of an unchanged thread is not recomputed: asking never changes it (state hash), and a statement
 // re-folds the whole thread, which is milliseconds at conversation size.
+import { fileReply } from "./file-ask.mjs";
+import { textbookReply } from "./textbook-source.mjs";
 import { createHash } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
 import { makeEngine, negMark } from "./engine.mjs";
+import { phraseMeaning } from "./phrase-meaning.mjs";
+import { storyReply, anotherAsked } from "./story-ask.mjs";
+import { secondEye } from "./eye.mjs";
+import { nameReply, fromBooks } from "./name-fold.mjs";
+import { readThrough } from "./variants.mjs";
+import { yesNoReply } from "./yesno.mjs";
+import { groundOf, groundGap, onlyAsOwner } from "./ground.mjs";
+import { openPhraseMemory } from "./phrase-memory.mjs";
+import { slotOfGloss, clausesFor, openSlot, fitSlot } from "./slot.mjs";
+import { voice } from "./mouth-voice.mjs";   // a local model, off unless FOLD_MOUTH names one: it may word a verdict or nominate a thought, gated
+import { bindFromChain } from "./chain-who.mjs";   // who a pronoun is, where this binder said nobody and the reading chain holds someone
 import { makeLangThread } from "./thread-lang.mjs";
 import * as OUT from "./outcomes.mjs";   // what the person does after an answer a giver licensed: a push-back is a verdict, written to the log (outcomes.mjs)
 import { theoryOf } from "./discourse.mjs";   // the chat's theory of the conversation, read off the ledger below (the Discourse panel)
@@ -160,6 +175,9 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   // THE REAL READER'S OWN DOOR FOR A MESSAGE (reading.js readerFor, Parsing fixes): the English reader is handed the names this thread was told, so a name typed without a capital is read as a name (the recaser); and which
   // language a message is in is asked before it is read (below, in turn()). Without readerFor the chat reads as it did.
   const parser = { ...parser0, rowsOf: (t, o) => dated(parser0.rowsOf(t, { known: [...new Set((cast?.referents ?? []).filter((b) => b.kind === "name").map((b) => b.forms?.[0]?.[0]).filter(Boolean))], ...(o ?? {}) })) };
+  // many sentences about to be read are parsed together, where the reader can
+  const knownNames = () => [...new Set((cast?.referents ?? []).filter((b) => b.kind === "name").map((b) => b.forms?.[0]?.[0]).filter(Boolean))];
+  const together = (cut) => { try { parser0.prefetch?.(cut.map((c) => c.text ?? c), { known: knownNames() }); } catch { /* each is then read alone, and a failure is said there */ } return cut; };
   const commonNoun = (t) => { const c = classifyWord(t, { posPrior: pr.posPrior }); if (!c?.found || !(c.total > 0)) return false; const n = (u) => c.candidates.filter((x) => x.upos === u).reduce((a, x) => a + x.count, 0); return n("NOUN") > n("PROPN"); };
   const wordKnown = (r) => { const c = classifyWord(String(r.form).toLowerCase(), { posPrior: pr.posPrior }); return !!c?.found && c.total > 0; };   // a word the reader's part-of-speech prior holds
   // the given-name table (a giver, with its provenance inside the file): a name's lean for he / she until the thread's own pronouns say otherwise
@@ -179,7 +197,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   const classOfWords = (words) => { const e = genderWhy(words); return e ? e.class ?? e.gender ?? null : legacyGender(words); };   // m, f, or x (the user said this person goes by "they")   // { gender, source, word, reliability: { text }, open }
   const abbr = (t) => abbreviationsFor(t, { priors: pr, aliases: [], abbreviations: null }).set;
   const id = `thread:${sha(now().toISOString() + Math.random())}`;
-  let text = "", parse = [], folded = "", cast = null, last = null, persona = null;
+  let text = "", parse = [], folded = "", cast = null, last = null, persona = null, chainBound = null;
   // A PERSONA is a prompt read as a document ABOUT the assistant: its sentences about the protagonist are read into a fold of their own (as the
   // prompt's words, door: given), and a question about "you" is asked of THAT fold with "you" turned into the persona's name. No model: what the
   // persona can say about itself is what its prompt says.
@@ -214,7 +232,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   const doors = makeDoors({ corpus, know, janus, now, reason: !!puzzleOrgan, hunt: !!(huntOrgan && huntSources), ...(getJson ? { getJson } : {}), calculate, compute, rowsOf: (s) => parser.rowsOf(s) ?? [], sentences: (t) => splitSentences(t, { abbreviations: abbr(t) }).map((c) => c.text), threadId: id, log });
   const puzzleOf = (text) => {
     if (!puzzleOrgan) return null;
-    const sents = splitSentences(String(text ?? ""), { abbreviations: abbr(String(text ?? "")) }).map((c, i) => ({ order: i, text: c.text, rows: parser.rowsOf(c.text) ?? [] }));
+    const sents = together(splitSentences(String(text ?? ""), { abbreviations: abbr(String(text ?? "")) })).map((c, i) => ({ order: i, text: c.text, rows: parser.rowsOf(c.text) ?? [] }));
     if (sents.length < 3) return null;
     const r = puzzleOrgan.readPuzzle(sents, { reader: puzzleOrgan.READER });
     return r?.read?.items?.items?.length >= 2 && r?.read?.agents?.length >= 2 ? r : null;   // a list of things and at least two people: the scene of a puzzle
@@ -272,8 +290,14 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   // a role the thread filled with a pronoun ("She lives in the village") is matched to the question's name by the referent the pronoun settles to, not by the word "she" (the referent rule); an open pronoun matches no one
   engine.setPronounResolver((node) => {
     const dot = node.indexOf("."), o = Number(node.slice(1, dot < 0 ? undefined : dot)), row = dot < 0 ? null : engine.S.rowsOf.get(o)?.rows?.find((r) => r.id === Number(node.slice(dot + 2)));
-    const info = row ? pronounInfo(featsOf(row.feats), o, row) : null;
-    return info && !info.open && info.ref ? (engine.S.refByRef.get(info.ref)?.forms ?? []).map(([f]) => f) : [];
+    const F = row ? featsOf(row.feats) : null, info = row ? pronounInfo(F, o, row) : null;
+    // a THING's pronoun ("it") has no class to choose by (pronounInfo answers only he, she, they): it stands for what the cast already bound it to, where it
+    // bound it. Found 2026-12-04: "The clerk did not sign it" was bound to the budget and still matched no question about the budget.
+    const thing = row && row.upos === "PRON" && F.PronType === "Prs" && F.Person === "3" && F.Gender === "Neut" ? cast?.mentionOf?.[`${o}.${row.id}`] ?? null : null;
+    // where this thread has nobody to offer at all (a "he" whose only candidate is not a name: "The farmer sold a horse. He ..."), the reading chain's join stands
+    const chained = row && (!info || (!info.ref && !info.candidates?.length)) ? chainBound?.bound?.find((b) => b.order === o && b.id === row.id)?.ref ?? null : null;
+    const ref = info && !info.open && info.ref ? info.ref : thing ?? chained;
+    return ref ? (engine.S.refByRef.get(ref)?.forms ?? []).map(([f]) => f) : [];
   });
   const placeOnly = (ref) => { const uses = engine.S.framesOfRef?.get(ref) ?? []; return uses.length > 0 && uses.every((u) => u.label === "adhikaraṇa"); };
   const listOr = (xs) => (xs.length < 2 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
@@ -374,6 +398,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     const h = sha(text); if (h === folded) return;   // cached at the current state: an unchanged thread is not folded again
     const whole = mereologyBuilder(text); for (const p of parse) whole.add(p);
     cast = referentsInOrder(parse, { commonNoun, genderOf });
+    chainBound = await bindFromChain(parse.filter((p) => !givenAt.has(p.order)), cast, {   // what the person told: a page a giver supplied is not run through the chain
+       dir: path.join(process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat"), "who") });
     await engine.ingest(text, { parse, mereology: whole.finish(), cast, proforms: proformsOfParse(parse), timing: {}, parseBy: parser.by ?? null, sentences: parse.map((p) => ({ text: p.text, offset: p.offset, order: p.order })), gaps: [] }, { chapters: [] });
     engine.S.ready = true; folded = h;
   };
@@ -383,7 +409,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     const t = String(statement ?? "").trim(); if (!t) return null;
     const base = text ? text.length + 2 : 0; text = text ? `${text}\n\n${t}` : t;
     const first = parse.length, requests = [];
-    for (const c of splitSentences(t, { abbreviations: abbr(t) })) {
+    for (const c of together(splitSentences(t, { abbreviations: abbr(t) }))) {
       const rows = parser.rowsOf(c.text) ?? []; if (!rows.length) continue;
       // an imperative (Mood=Imp, no subject of its own) is a REQUEST, not a fact: it is not read into the fold
       const root = rows.find((r) => r.head === 0 && r.upos !== "PUNCT");
@@ -464,7 +490,12 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         const v = huntOrgan.voidOfQuestion(outward());
         if (!v.ok) return { ok: false, gap: v.gap?.kind ?? "no_void", text: "That isn't a question I can hunt an answer for.", cites: [] };
         const src = huntSources.wikipediaSource({ ...(getJson ? { getJson } : {}), maxWait: 45000 });
-        const h = await huntOrgan.huntVoid(v, { sources: [src], budgetMs: 60000, read: (x) => parser.rowsOf(x) ?? [], split: (x) => splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text) });
+        // ONLY WHAT BEARS ON THE QUESTION IS READ: a whole page parsed sentence by sentence took minutes (seen 2026-12-05). A sentence is read where it holds a
+        // word the question asks about besides its anchor, else the anchor; and no more is read once the hunt's time is spent. DECLARED: 80 sentences, 45 s.
+        const anchors = (v.anchors ?? []).flatMap((x) => x.tokens ?? []).map((w) => String(w).toLowerCase()), others = qRows.filter((x) => ["NOUN", "PROPN", "VERB"].includes(x.upos)).map((x) => String(x.form).toLowerCase()).filter((w) => w.length > 3 && !anchors.includes(w));
+        const wanted = others.length ? others : anchors, began = Date.now(); let readSoFar = 0;
+        const bearing = (list) => list.filter((t) => { const low_ = t.toLowerCase(); return wanted.some((w) => low_.includes(w)); }).slice(0, 80);
+        const h = await huntOrgan.huntVoid(v, { sources: [src], budgetMs: 60000, read: (x) => (readSoFar++ < 80 && Date.now() - began < 45000 ? parser.rowsOf(x) ?? [] : []), split: (x) => bearing(splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text)) });
         const cite = (list) => { const seen = new Set(); return (list ?? []).map((e) => ({ label: "Wikipedia", id: e.section ? `${e.title} · ${e.section}` : e.title, url: e.url ?? null })).filter((c) => !seen.has(c.id) && seen.add(c.id)); };
         const sure = settled(h);   // a careful reader checks that nobody else has more behind them before he says it
         if (h.unique && !sure.ok) return { ok: false, gap: "several_fill_the_void", text: sure.text, cites: cite((h.candidates ?? []).flatMap((c) => c.evidence ?? [])), data: { hunt: h, rivals: sure.rivals } };
@@ -503,9 +534,17 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       const open = (r.candidates ?? []).filter((c) => c.standing === "open").length, what = r.gap ? `not ${GAP_WORDS[r.gap.kind] ?? r.gap.kind.split("_").join(" ")}` : (r.candidates ?? []).some((c) => c.standing === "holds") ? "but more than one reading holds" : open ? `but ${open} readings leave more than one answer` : "but no reading of it leaves an answer";
       return { handled: false, gap: r.gap?.kind ?? "no_unique_reading", text: `I read ${n} ${plural(kind, n)} and ${agents.length} people (${agents.join(", ")}), ${r.gap ? "but" : ""} ${what}.`.split(" ,").join(",").split("  ").join(" ") };
     };
+    let eyed = false;
     const callDoor = async (name, args) => {
+      // GROUND FIRST (ground.mjs): a door the chat chose itself is not opened for what the conversation already holds
+      if (!opts.door && !String(q).startsWith("/") && process.env.FOLD_GROUND) { const g = groundOf(parser.rowsOf(q) ?? [], parse, { given: (o) => givenAt.has(o) }); if (g) { if (!trace.some((t) => t.step === "ground")) trace.push({ step: "ground", held_back: name, about: g.about }); return { ok: false, gap: "in_ground", text: groundGap(g) }; } }
       const working = doors.get(name)?.working?.(args); if (working) opts.onStatus?.(working);   // what a chat app shows while it looks something up
-      const out = await doors.call(name, args, host);
+      // a door the chat chose itself gets a second eye, once a message (eye.mjs); one a person called by hand does not
+      let out;
+      if (!opts.door && !String(q).startsWith("/") && !eyed) { eyed = true;
+        const seen = await secondEye({ question: q, mechanical: name, run: doors.call(name, args, host), doors, rowsOf: (x) => parser.rowsOf(x) ?? [], parse, cast, call: (n, a) => doors.call(n, a, host), dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") });
+        out = seen.door === name ? seen.out : { ...seen.out, took: seen.door }; name = seen.door; if (seen.trace) trace.push(seen.trace);
+      } else out = await doors.call(name, args, host);
       if (out.ok && name === "wiki" && out.cites?.[0]?.id) remember(out.cites[0].id);   // an article read in is the scope: its subject is who "he" or "she" is next
       calls.push({ name: `/${name}`, args: { args }, result: out.ok ? brief(out.text) : `gap: ${out.gap}` });
       for (const c of out.cites ?? []) if (!cites.some((x) => x.label === c.label && x.id === c.id)) cites.push(c);
@@ -526,7 +565,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     /** a name the thread has not met: the person door (Wikidata), as a candidate a giver licenses */
     const reference = async (name) => {
       let out = null; const n0 = parse.length;
-      for (const dn of doors.fillers("unknown_referent")) { out = lastOut = await callDoor(dn, name); if (out.ok) { out.door = dn; break; } }
+      for (const dn of doors.fillers("unknown_referent")) { out = lastOut = await callDoor(dn, name); if (out.ok) { out.door = out.took ?? dn; break; } }
       if (!out?.ok) return null;
       const noted = (claim = null) => noteRef(askSig(), { door: out.door, name, label: out.data?.label ?? out.cites?.[0]?.id ?? name, id: out.data?.id ?? out.cites?.[0]?.id ?? null, claim, orders: Array.from({ length: parse.length - n0 }, (_, i) => n0 + i), candidates: out.data?.candidates ?? [] });
       if (out.door === "wiki") {   // no person record: the article was read into the thread, and its first sentence is the answer
@@ -740,7 +779,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       // the thing asked about is the predicate nominal, never a possessor inside it: in "who was his wife?" it is "wife" (whose owner is
       // "his"), not "his". (Found 2026-11-23: the first nominal was taken, so the question was answered as "who is he?": "tolstoy".)
       const nominals = qRows.filter((r) => r !== wh && NOMINAL.has(r.upos) && (r.upos !== "PRON" || featsOf(r.feats).Person === "3" || featsOf(r.feats).Person === undefined));
-      const tgt = nominals.find((r) => r.deprel !== "nmod:poss") ?? nominals[0];
+      // a title hung on a name ("king Leopold": UD nmod:desc, which the Stanza reader writes) is not what is asked about; the name is. (The owner, 2026-12-05: asked who king Leopold is, it named the King of Cambodia.)
+      const tgt = nominals.find((r) => r.deprel !== "nmod:poss" && r.deprel !== "nmod:desc") ?? nominals.find((r) => r.deprel !== "nmod:poss") ?? nominals[0];
       const owner = tgt && qRows.find((r) => r.head === tgt.id && r.deprel === "nmod:poss");
       if (tgt && owner && lemma(wh) === "who") { const p = await possessed(tgt, owner); if (p) return p; }
       if (tgt && lemma(wh) === "who" && tgt.upos === "NOUN") {
@@ -843,6 +883,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         if (w.ok) { const out = done({ type: "answer", handled: true, text: w.text, cites: w.cites }); last = out; return out; }
       }
     }
+    if (chainBound?.bound?.length) trace.push({ step: "who_from_reading_chain", bound: chainBound.bound.map((b) => `${b.word} = ${b.to}`) });
+    else if (chainBound?.gap) trace.push({ step: "reading_chain", ok: false, gap: chainBound.gap });
     let a = await tool("recall", { question: q }, () => engine.answer(q, { polarity: true, neg: qNeg, skip: withdrawn }));
     // the thread may hold the question's own participants in a NEGATED clause ("Mina did not give Jonathan a book"): then the answer is "not Mina", with the sentence
     if (!a.answers?.length && !qNeg) {
@@ -898,7 +940,9 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     const known = (r) => { const c = classifyWord(String(r.form).toLowerCase(), { posPrior: pr.posPrior }); return !!c?.found && c.total > 0; };
     const unreadable = topicRows.filter((r) => r.upos !== "PROPN" && r.upos !== "NUM" && !known(r));
     const looked = []; let lookedOk = false;
-    const aboutUs = qRows.some((r) => (r.upos === "PRON" && ["1", "2"].includes(featsOf(r.feats).Person)) || isYou(r));   // “u” is “you” (isYou, the same test the persona path uses): "great! u r starting on sunday right?" is about the user and me, never a search   // a question about you or me is about this chat, not about the world
+    // "Can you share some basic knowledge on Git?": the "you" of a request is who is asked, not what is asked about (and "tell me" names who gets it), so neither makes the question about us. DECLARED, English: the modals that open such a request.
+    const asksOf = (r) => (r.deprel === "nsubj" && qRows.some((x) => x.head === r.head && x.deprel === "aux" && ["can", "could", "would", "will"].includes(String(x.lemma ?? x.form).toLowerCase()))) || r.deprel === "iobj";
+    const aboutUs = qRows.some((r) => ((r.upos === "PRON" && ["1", "2"].includes(featsOf(r.feats).Person)) || isYou(r)) && !asksOf(r));   // “u” is “you” (isYou, the same test the persona path uses): "great! u r starting on sunday right?" is about the user and me, never a search   // a question about you or me is about this chat, not about the world
     // every name the question uses is a referent the thread already holds: the thread has been asked about its own people, and the world cannot say what was said in it
     // A pronoun the thread binds to one of its own people counts as their name here; the topic a giver told about is the exception, it is looked up by name.
     const names = qRows.filter((r) => (r.upos === "PROPN" && r.deprel !== "vocative") || (r.upos === "PRON" && featsOf(r.feats).Person === "3" && featsOf(r.feats).PronType === "Prs" && refOf(r) && !topicName(r)));
@@ -1319,7 +1363,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         // left open, and about a name: say where the ingested corpus speaks of it and of what was asked, as passages, never as the answer
         if (corpus && out.handled === false && ["no_answer", "the_text_does_not_say", "action_not_in_text", "relation_not_attested", "nothing_fills_the_void", "several_fill_the_void", "unknown_referent", "giver_unreachable"].includes(out.gap)) {
           const rows = parser.rowsOf(t) ?? [], name = rows.filter((r) => r.upos === "PROPN").map((r) => r.form).join(" "), words = rows.filter((r) => ["VERB", "NOUN", "ADJ"].includes(r.upos)).map((r) => String(r.lemma ?? r.form).toLowerCase());
-          const mine = name && (cast?.referents ?? []).some((b) => (b.forms ?? []).some(([f]) => String(f) === name) && !parse.every((p) => givenAt.has(p.order)));
+          const mine = name && (cast?.referents ?? []).some((b) => (b.forms ?? []).some(([f]) => String(f) === name) && (!parse.every((p) => givenAt.has(p.order)) || parse.some((p) => givenAt.get(p.order) === "your file" && p.rows.some((r) => name.split(" ").includes(r.form)))));
           const r = name && !mine ? await corpus.recall(name, { words, limit: 2 }).catch(() => null) : null, hits = (r?.ok ? r.passages : []).filter((x) => x.shared.length);
           if (hits.length) out = { ...out, text: `${out.text}\n\nThe ingested corpus has these passages that name ${name} and ${hits[0].shared.length > 1 ? "the words you asked about" : `“${hits[0].shared[0]}”`}. They are quoted, not an answer:\n\n${hits.map((x) => `${x.title}: “${x.text}”`).join("\n\n")}`, evidence: [...(out.evidence ?? []), ...hits.map((x) => ({ order: null, text: x.text, given: `the corpus, ${x.title}` }))], cites: [...(out.cites ?? []), ...hits.map((x) => given(`the corpus, ${x.title}`, { id: x.address, quote: x.text }))] };
         }
@@ -1347,6 +1391,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         if (heldName) return finish(await ask(`Who is ${content.map((r) => r.form).join(" ")}?`, aOpts));   // someone the notebook already holds: say what it says
         return finish({ type: "fragment", handled: false, gap: "fragment_unclear", text: `I'm not sure what you mean by ${quote(t)}.`, question: t, tools: [], trace: [{ step: "fragment", read: "no predicate, and nothing marks it as a remark, a name I hold or a question" }] });
       }
+      case "repair": return finish({ type: "clarify", handled: true, gap: "not_followed", text: parse.length || last ? "Which part lost you?" : "What are you asking about?", question: t, tools: [], trace: [{ step: "repair", read: "nothing but question marks: it can only be about what came before" }] });
       default: if ((t.endsWith(".") || t.endsWith("!")) && rows.some((r) => r.upos === "VERB")) { const before = parse.length, out = await say(t); return finish({ ...out, ideaIds: [], trace: [{ step: "kept", why: "the reader could not take this sentence apart; it is kept as said and can be quoted back" }] }, Array.from({ length: parse.length - before }, (_, i) => before + i)); }
         return finish({ type: "unread", handled: false, gap: "act_unread", text: "I couldn't tell what kind of message that was.", tools: [], trace: [{ step: "unread" }] });
     }
@@ -1395,9 +1440,69 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     ledger.push(e);
     if (log) { try { weaveEntry(log, { cell: "REC·Figure", kind: "discourse", addr: `${id}:d${e.n}`, body: { thread: id, ...e } }); } catch { /* the log is not there: the ledger still holds in this thread */ } }
   };
-  const turnCompared = async (message, opts) => {
+  // a question framed in a phrase ("what's the deal with ...") is read as the phrase when a dictionary has it; every request goes through the privacy door
+  let lastStoryAsk = null;   // the last thing a story was asked about, so "another one" has something to be another of
+  // the slot a phrase reading left open, and what has filled one; the phrases and their context are kept in pharos (phrase-memory.mjs)
+  let slotNow = null, phraseMemory = null; const slotsHeld = new Map();
+  const withPhrase = async (r, message, from) => {
+    if (!process.env.FOLD_PHRASES || !r) return r;
+    const PV = await import("./privacy.mjs"); phraseMemory ??= await openPhraseMemory(process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo"));
+    if (slotNow && r.type === "read") {
+      const was = slotNow, next = was.fresh; was.fresh = false;
+      // the beings are looked up afresh: the thread's reading is folded again with every message, and a being's id may not outlast that
+      let v; try { const said = await clausesFor(parse.slice(from), cast, { thread: parse }), of = (await clausesFor(parse.slice(0, from).filter((p) => p.text === was.of.sentence), cast, { thread: parse })).find((c) => c.pred === was.of.pred); v = fitSlot({ ...was, of: of ?? was.of }, said, { next }); } catch (e) { return { ...r, trace: [...(r.trace ?? []), { step: "slot", ok: false, gap: String(e?.message ?? e).slice(0, 120) }] }; }
+      phraseMemory.note("slot_fit", `slot:${was.of.sentence}:${Date.now()}`, { of: was.of.sentence, said: message, ...v });
+      if (v.fit === "no") return r;
+      slotsHeld.set(was.of.sentence, v); if (v.fit === "filled") slotNow = null;
+      return { ...r, slot: v, text: v.fit === "filled" ? `That answers why: “${was.of.sentence}” You said: “${v.by}”` : `I'm holding “${v.by}” as the likely reason for “${was.of.sentence}”, not as a settled one.`, trace: [...(r.trace ?? []), { step: "slot", fit: v.fit }] };
+    }
+    if (slotNow) slotNow.fresh = false;
+    const out = await phraseMeaning(r, message, { parse, cast, rowsOf: (x) => parser.rowsOf(x) ?? [], memory: phraseMemory, background: PV.allowed("loc"), archive: PV.allowed("archive"),
+      slot: async (gloss, told) => (slotOfGloss(gloss) ? openSlot(await clausesFor(told, cast, { thread: parse }), { held: slotsHeld }) : null) });
+    if (out.slot) { slotNow = { ...out.slot, fresh: true }; phraseMemory.note("slot_open", `slot:${out.slot.of.sentence}:${Date.now()}`, { slot: out.slot.slot, of: out.slot.of.sentence, question: message }); }
+    return out;
+  };
+  let booksJust = null;
+  let figureNow = null;   // who a name fold last answered with, and the books' sentences about them
+  // A FILE (or a very long pasted text) IS READ AS CONTENT, never taken for something said to the chat: seen 2026-12-05, a 6,000-letter attachment answered
+  // "We haven't talked about anything yet." It goes in as its own source's words, and what it speaks of most is said back; no model is handed it.
+  // DECLARED, typed in: how long a pasted message is before it counts as a text, and how many names are said back.
+  let lastFile = null;   // the sentences of the text last handed over
+  const readText = async (text) => {
+    const from = parse.length, r = await say(text, { given: "your file" }); if (r) lastFile = { from, to: parse.length }; if (!r) return { type: "read", handled: true, text: "I found no sentences in that to read.", sentences: 0, facts: [] };
+    const seen = new Map(); for (const p of parse.slice(from)) for (const x of p.rows) if (x.upos === "PROPN") seen.set(x.form, (seen.get(x.form) ?? 0) + 1);
+    const top = [...seen].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w]) => w), n = parse.length - from;
+    return { ...r, type: "read", handled: true, text: `I read it: ${n} ${n === 1 ? "sentence" : "sentences"}.${top.length ? ` The names that come up most are ${top.join(", ")}.` : ""} What would you like to know about it?` };
+  };
+  const turnCompared = async (typed, opts) => {
+    if (opts?.attached || String(typed ?? "").length > 1500) { opts?.onStatus?.("Reading your text…"); return readText(String(typed ?? "")); }
+    // typed shortcuts are read through the dictionary; what was typed is kept in the log beside what was read
+    let message = typed, readAs = null;
+    if (process.env.FOLD_VARIANTS) { try { phraseMemory ??= await openPhraseMemory(process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo")); const v = await readThrough(String(typed ?? "").trim(), { seen: (w) => classifyWord(w, { posPrior: pr.posPrior })?.total ?? 0, memory: phraseMemory }); if (v.changed.length) { message = v.text; readAs = v.changed; phraseMemory.note("phrase_met", `variant:${Date.now()}`, { typed: String(typed), read: v.text, changed: v.changed }); } } catch (e) { console.error("variants:", String(e?.message ?? e).slice(0, 160)); } }
     const at = where.position(), m0 = markLog.length, before = snapshot(), answeredBefore = lastRef;
-    const r = await turn(message, opts); if (cmp.on && r?.type === "read") queueCompare();
+    const parsedBefore = parse.length;
+    // a story asked for is made, not looked up: it never goes through the doors, and nothing in it is read into the thread
+    const another = !!lastStoryAsk && anotherAsked(parser.rowsOf(String(message ?? "").trim()) ?? []);
+    let story = null; if (process.env.FOLD_PHRASES) { try { story = await storyReply(another ? lastStoryAsk : String(message ?? "").trim(), { parse, cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x) ?? [], dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }); } catch (e) { console.error("story:", String(e?.message ?? e).slice(0, 200)); } }
+    if (story) lastStoryAsk = another ? lastStoryAsk : String(message ?? "").trim();
+    // a question about the file just handed over is answered from the file, before any door or library (file-ask.mjs)
+    let filed = null; if (!story && lastFile) { try { filed = fileReply(String(message ?? "").trim(), { file: lastFile, parse, cast, label: (ref) => engine.S.refByRef?.get(ref)?.forms?.[0]?.[0] ?? null, rowsOf: (x) => parser.rowsOf(x) ?? [] }); } catch (e) { console.error("from the file:", String(e?.message ?? e).slice(0, 160)); } }
+    // an open textbook asked for ("is there an open textbook on grammar?") is looked for in the eCampusOntario catalogue, behind the privacy setting (textbook-source.mjs)
+    let shelf = null; if (!story && !filed && process.env.FOLD_TEXTBOOKS) { try { shelf = await textbookReply(String(message ?? "").trim(), { rowsOf: (x) => parser.rowsOf(x) ?? [] }); } catch (e) { console.error("textbooks:", String(e?.message ?? e).slice(0, 160)); } }
+    // a name asked with a title ("who is king Leopold?") has several possible beings: they are gathered and the library folded around them before any door is taken
+    let named = null; if (!story && !filed && !shelf && process.env.FOLD_NAMES) { try { phraseMemory ??= await openPhraseMemory(process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo")); const text = String(message ?? "").trim();
+      named = await nameReply(text, { rowsOf: (x) => parser.rowsOf(x) ?? [], prefetch: (xs) => together(xs), split: (x) => splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text), memory: phraseMemory, onStatus: opts?.onStatus ?? null }); } catch (e) { console.error("name fold:", String(e?.message ?? e).slice(0, 200)); } }
+    // who a name fold answered with enters the thread as the source's, so "he" in the next message has someone to point to
+    if (named?.who) { figureNow = named.who; try { const line = `${named.who.label} was ${named.who.description.split(" (")[0]}.`; await say(line, { given: "Wikidata" }); setQid([named.who.label], named.who.id); lastTopic = { name: named.who.label }; remember(named.who.label); const rr = refByForm(named.who.label); if (rr) givenPersons.add(rr); } catch (e) { console.error("name into the thread:", String(e?.message ?? e).slice(0, 160)); } }
+    const toldBefore = parse.length;
+    let books = null; if (!story && !named && figureNow && String(message ?? "").trim().endsWith("?")) { const rows = parser.rowsOf(String(message).trim()) ?? []; if (rows.some((x) => x.upos === "PRON" && ["he", "she", "him", "her", "his"].includes(String(x.form).toLowerCase()))) books = fromBooks(figureNow, rows, { rowsOf: (x) => parser.rowsOf(x) ?? [] }); }
+    // "how do you know that?" straight after an answer from the books: the books are named, the answer is not read out again (DECLARED, English)
+    if (!books && booksJust && ((ls) => ls.includes("how") && ls.includes("know") && ls.includes("you"))((parser.rowsOf(String(message ?? "").trim()) ?? []).map((x) => String(x.lemma).toLowerCase()))) books = { type: "identity", handled: true, text: `Those sentences are from books on this computer: ${booksJust.join("; ")}. Wikidata is where I got who the different ones are. They are what those writers said, not something I checked.`, cites: [], trace: [{ step: "from_books", asked: "source" }] };
+    booksJust = books?.books ?? null;
+    let r = shelf ?? filed ?? story ?? named ?? books ?? (await turn(message, opts));
+    if (readAs && r) r = { ...r, trace: [...(r.trace ?? []), { step: "variants", read: readAs }] };
+    // a question about what was told, which the thread could not answer and no door was opened for: the gap is named about it
+    if (process.env.FOLD_GROUND && !filed && !shelf && !story && !named && r && String(message ?? "").trim().endsWith("?") && (r.handled === false || (r.trace ?? []).some((t) => t.step === "ground"))) { const g = groundOf(parser.rowsOf(String(message).trim()) ?? [], parse.slice(0, toldBefore), { given: (o) => givenAt.has(o) }); if (g && r.handled === false) r = { ...r, gap: "in_ground", text: groundGap(g), cites: [{ label: "what you told me" }], evidence: g.sentences.slice(-3).map((t) => ({ text: t })) }; } if (cmp.on && r?.type === "read") queueCompare();
     if (r) {
       try { ledgerAdd(message, r, before, markLog[m0] ?? null); if (answeredBefore && !answeredBefore.judged && answeredBefore.turn === ledger.length - 1) judgeRef(answeredBefore, OUT.verdictOf(false)); } catch { /* the ledger never breaks a reply */ }
       const text = String(message ?? "").trim(), rows = parser.rowsOf(text) ?? [], runs = []; let prev = -9;
@@ -1414,7 +1519,12 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       record("turn", { n: at, said: text, reply: r.text ?? "", kind: r.type, handled: r.handled !== false, gap: r.gap ?? null, about, cites: (r.cites ?? []).slice(0, 6),
         asked_as: ["question", "calculation"].includes(r.acts?.working) || text.endsWith("?") ? (r.trace?.find((x) => x.step === "ellipsis")?.read_as ?? text) : null, value: r.calc?.value ?? null });
     }
-    return r;
+    // a yes-or-no question about what was told is answered plainly from referent-ID claims (yesno.mjs); nothing rewords it
+    let plain = null; if (process.env.FOLD_GROUND && !filed && !shelf && !story && !named && !books) { try { plain = await yesNoReply(String(message ?? "").trim(), { parse: parse.slice(0, toldBefore).filter((p) => !givenAt.has(p.order)), cast, rowsOf: (x) => parser.rowsOf(x) ?? [] }); } catch (e) { console.error("yes or no:", String(e?.message ?? e).slice(0, 160)); } if (plain) r = { ...plain, trace: [...(r?.trace ?? []), ...plain.trace] }; }
+    // asked of a name that was only ever told as someone's owner, an answer about the one they own is not an answer about them
+    if (process.env.FOLD_GROUND && !filed && !shelf && !story && !named && !plain && r?.handled !== false && String(message ?? "").trim().endsWith("?")) { const o = onlyAsOwner(parser.rowsOf(String(message).trim()) ?? [], parse.filter((p) => !givenAt.has(p.order))); if (o) r = { ...r, type: "identity", handled: false, gap: "in_ground", text: `You haven't told me that about ${o.name}. What you did tell me: ${o.sentences.map((t) => `“${t}”`).join(" ")}`, cites: [{ label: "what you told me" }] }; }
+    if (!filed && !shelf && !story && !named && !books && !plain) r = await withPhrase(r, String(message ?? "").trim(), parsedBefore);
+    return process.env.FOLD_MOUTH && !r?.slot && !filed && !shelf && !story && !books && !plain ? voice(r, String(message ?? "").trim(), { persona, parse, cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x), dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }) : r;
   };
   return { id, discourse: () => { const v = ideation?.view?.() ?? null; return theoryOf({ ledger, claims: v?.claims ?? [], claimsOn: !!v?.on, state: snapshot(), threadId: id, learned: { rows: outcomeBook.rows(), ...OUT.metaView(outcomeBook, { seed: OUT.seedOf(id) }) } }); }, ledger: () => ledger.slice(), say: serial(say), ask: serial(ask), turn: serial(turnCompared), setPersona, engine, bindings, participants, compareDone: () => cmpChain, ideation, doors: () => doors.list(), state: () => ({ id, where: where.snapshot(), sentences: parse.length, referents: cast?.referents?.length ?? 0, text, janus: janus?.on ? "on" : (janus?.why ?? "not mounted"), compare: compareState(), priors: { nameGender: nameGenderGap ?? (nameGender && !nameGender.missing ? "loaded: titles, dictionary given-name senses, Wikidata given-name snapshot" : "loaded"), language: READING.readerFor ? "asked before a message is read (reading.js readerFor): a language it places that is not English, a language no codec reads, or a script no prior holds is a typed gap and nothing is read; a message it cannot place is read as this thread's declared English and the trace says so" : "not asked: readerFor is not in this checkout, so every message is read as English as before", corrections: !genderMod?.readCorrections ? "not remembered: the given-name prior (native/adapters/text/gender-of-words.js) is not in this checkout" : !log ? "not remembered: this thread has no log" : `${corrections?.size ?? 0} remembered from the log (what you told me in earlier threads)`, verbEquivalence: !verbOrgan ? "the verb-equivalents organ is not in this checkout" : verbEmbed ? "on (an embedder was handed in)" : embedMod ? "on demand, when the exact verb finds nothing: needs the local embedder (ollama nomic-embed-text); without it the trace says so and no verb is substituted" : "no embedder module" } }) };
 }
