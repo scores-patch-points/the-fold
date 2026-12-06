@@ -141,3 +141,18 @@ button.dx-w:hover { background: var(--side2); }
 .topchat[hidden] { display: none; }
 .dx-inner .dx-inner { padding-left: 0; margin-left: 0; border-left: 0; }
 @media (min-width: 521px) and (max-width: 720px) { .msg.assistant .dx-how { margin-left: -38px; } }
+
+/* privacy panel */
+dialog.privacy{width:min(460px,92vw);max-height:86vh;overflow:auto;padding:20px 22px;border:1px solid rgba(128,128,128,.4);border-radius:10px;background:Canvas;color:CanvasText;font:14px/1.45 system-ui,sans-serif;color-scheme:light dark}
+:root[data-theme="dark"] dialog.privacy{color-scheme:dark}
+:root[data-theme="light"] dialog.privacy{color-scheme:light}
+dialog.privacy::backdrop{background:rgba(0,0,0,.45)}
+dialog.privacy h2{margin:0 0 10px;font-size:18px}
+dialog.privacy h3{margin:14px 0 4px;font-size:13px}
+.pv-row{display:flex;gap:10px;align-items:flex-start;padding:6px 0}
+.pv-row input{margin-top:3px;accent-color:#7c5cff}
+.pv-row small{display:block;opacity:.7}
+dialog.privacy details{margin-top:10px}
+dialog.privacy li{word-break:break-all;font-size:12px}
+.pv-failed{color:#c0392b}
+.pv-close{margin-top:14px;padding:6px 16px;border:0;border-radius:6px;background:#7c5cff;color:#fff;cursor:pointer}
