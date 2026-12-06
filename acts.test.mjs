@@ -83,10 +83,9 @@ test("a known greeting or thanks outranks a lone question mark; a question word 
   assert.equal(how.working, "question", "“how are you?” keeps its question word");
 });
 
-test("a clause with its subject left out is a telling; question marks alone point back at what came before", () => {
+test("a clause with its subject left out carries the mark, a clause with a subject does not; the mark alone decides nothing", () => {
   const r = (form, upos, deprel, id) => ({ form, upos, deprel, id, feats: "" });
-  assert.equal(judge(candidates(marksOf([r("Be", "AUX", "cop", 1), r("back", "ADV", "root", 2), r(".", "PUNCT", "punct", 3)]))).working, "statement");
-  assert.equal(judge(candidates(marksOf([r("?", "PUNCT", "root", 1), r("?", "PUNCT", "punct", 2)]))).working, "repair");
-  // beside a question mark the left-out subject is no evidence of a telling
-  assert.deepEqual(candidates(marksOf([r("Coming", "VERB", "root", 1), r("?", "PUNCT", "punct", 2)])).map((c) => c.act), ["question"]);
+  assert.equal(marksOf([r("Be", "AUX", "cop", 1), r("back", "ADV", "root", 2), r(".", "PUNCT", "punct", 3)]).subjectless_predicate, true);
+  assert.equal(marksOf([r("He", "PRON", "nsubj", 1), r("left", "VERB", "root", 2), r(".", "PUNCT", "punct", 3)]).subjectless_predicate, undefined);
+  assert.equal(judge(candidates(marksOf([r("Be", "AUX", "cop", 1), r("back", "ADV", "root", 2), r(".", "PUNCT", "punct", 3)]))).working, "unread");
 });

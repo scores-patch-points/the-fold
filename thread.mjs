@@ -1391,7 +1391,6 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         if (heldName) return finish(await ask(`Who is ${content.map((r) => r.form).join(" ")}?`, aOpts));   // someone the notebook already holds: say what it says
         return finish({ type: "fragment", handled: false, gap: "fragment_unclear", text: `I'm not sure what you mean by ${quote(t)}.`, question: t, tools: [], trace: [{ step: "fragment", read: "no predicate, and nothing marks it as a remark, a name I hold or a question" }] });
       }
-      case "repair": return finish({ type: "clarify", handled: true, gap: "not_followed", text: parse.length || last ? "Which part lost you?" : "What are you asking about?", question: t, tools: [], trace: [{ step: "repair", read: "nothing but question marks: it can only be about what came before" }] });
       default: if ((t.endsWith(".") || t.endsWith("!")) && rows.some((r) => r.upos === "VERB")) { const before = parse.length, out = await say(t); return finish({ ...out, ideaIds: [], trace: [{ step: "kept", why: "the reader could not take this sentence apart; it is kept as said and can be quoted back" }] }, Array.from({ length: parse.length - before }, (_, i) => before + i)); }
         return finish({ type: "unread", handled: false, gap: "act_unread", text: "I couldn't tell what kind of message that was.", tools: [], trace: [{ step: "unread" }] });
     }
