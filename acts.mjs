@@ -15,13 +15,13 @@
 
 /** the acts a message can be, with the plain words the page uses for them: authored chrome, one table per language (rule 4), keyed by the act */
 export const LABEL = Object.freeze({
-  eng: Object.freeze({ question: "a question", statement: "something you're telling me", request: "a request", social: "a social remark", calculation: "arithmetic", puzzle: "a puzzle", door: "a command", repair: "a sign you didn't follow", fragment: "something I can't place", composite: "something you're telling me, then a question", unread: "something I couldn't read" }),
+  eng: Object.freeze({ question: "a question", statement: "something you're telling me", request: "a request", social: "a social remark", calculation: "arithmetic", puzzle: "a puzzle", door: "a command", fragment: "something I can't place", composite: "something you're telling me, then a question", unread: "something I couldn't read" }),
 });
 
 /** the plain words for a mark, as the page shows them (authored chrome, keyed by the mark) */
 export const MARK_TEXT = Object.freeze({ eng: Object.freeze({
   final_question_mark: "a final question mark", wh_word: "a question word", aux_first: "an auxiliary before the subject", imperative_form: "the form of a command", no_predicate: "no predicate at all", interjection_led: "an opening interjection and nothing else",
-  subjectless_predicate: "a predicate with its subject left out", only_question_marks: "nothing but question marks", subject_predicate: "a subject with a predicate", small_talk: "a known greeting or thanks", arithmetic: "numbers and an operator", puzzle_scene: "a list of things and people taking turns",
+  subjectless_predicate: "a predicate with its subject left out", subject_predicate: "a subject with a predicate", small_talk: "a known greeting or thanks", arithmetic: "numbers and an operator", puzzle_scene: "a list of things and people taking turns",
   slash_command: "a slash", statements_then_question: "statements followed by a question", leading_address: "a name and a comma at the start", correction_mark: "an opening “no”",
 }) });
 
@@ -49,8 +49,6 @@ export function marksOf(rows, ctx = {}) {
   m.subject_predicate = real.some((r) => r.deprel?.startsWith("nsubj")) && predicate;
   // a clause that says something and leaves its subject out ("Will be there", "Be back"): chat drops it freely. It is a telling whose doer stays an open slot, never filled in here.
   m.subjectless_predicate = predicate && !real.some((r) => /^[nc]subj/.test(r.deprel ?? ""));
-  // nothing but punctuation, with a question mark in it ("??"): no words, so the only thing it can be about is what came before
-  m.only_question_marks = real.length === 0 && rows.some((r) => String(r.form).includes("?"));
   m.small_talk = !!ctx.small;
   m.arithmetic = !!ctx.calc;
   m.puzzle_scene = !!ctx.puzzle;
@@ -69,20 +67,16 @@ const RULES = Object.freeze({
   composite:   { for: ["statements_then_question"], against: [] },
   question:    { for: ["final_question_mark", "wh_word", "aux_first"], against: [] },
   request:     { for: ["imperative_form"], against: ["final_question_mark"] },
-  statement:   { for: ["subject_predicate", "subjectless_predicate"], against: ["final_question_mark", "imperative_form", "wh_word"] },
-  repair:      { for: ["only_question_marks"], against: [] },
+  statement:   { for: ["subject_predicate"], against: ["final_question_mark", "imperative_form", "wh_word"] },
   social:      { for: ["interjection_led", "small_talk"], against: ["wh_word"] },
   fragment:    { for: ["no_predicate"], against: ["interjection_led", "small_talk", "wh_word"] },
 });
-
-/** marks that already say what a message is: beside any of them a left-out subject is no evidence of its own */
-const ELSE = Object.freeze(["final_question_mark", "wh_word", "aux_first", "imperative_form", "interjection_led", "small_talk", "arithmetic", "puzzle_scene", "slash_command", "statements_then_question"]);
 
 /** candidates(marks): every act some mark supports, with what supports it and what opposes it. An act no mark supports is not proposed (nothing to say about it). */
 export function candidates(marks) {
   const out = [];
   for (const [act, r] of Object.entries(RULES)) {
-    const f = r.for.filter((k) => marks[k] && !(k === "subjectless_predicate" && ELSE.some((x) => marks[x]))); if (!f.length) continue;
+    const f = r.for.filter((k) => marks[k]); if (!f.length) continue;
     const against = r.against.filter((k) => marks[k]);
     // a known greeting or thanks outranks a lone question mark ("Thank you ????" is thanks, not a question about thanks): the mark opposes the question only when nothing else backs it
     if (act === "question" && marks.small_talk && f.length === 1 && f[0] === "final_question_mark") against.push("small_talk");
