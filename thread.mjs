@@ -34,6 +34,7 @@ import { makeLangThread } from "./thread-lang.mjs";
 import * as OUT from "./outcomes.mjs";   // what the person does after an answer a giver licensed: a push-back is a verdict, written to the log (outcomes.mjs)
 import { theoryOf } from "./discourse.mjs";   // the chat's theory of the conversation, read off the ledger below (the Discourse panel)
 import { rowsOfFor } from "../reading.js";
+import { recordAct } from "../the-fold/pharos-gate.mjs";
 import * as READING from "../reading.js";   // readerFor (the language gate and the recaser: Parsing fixes) is optional here: a namespace import does not fail where it is not there yet
 import { splitSentences } from "../adapters/text/spans.js";
 import { priorsFor, abbreviationsFor } from "../the-fold/read-core.mjs";
@@ -171,7 +172,15 @@ const sha = (s) => createHash("sha256").update(String(s)).digest("hex").slice(0,
 const PARTICIPANT_FORMS = Object.freeze({ you: Object.freeze({ nom: "you", acc: "you", det: "your", ind: "yours", refl: "yourself" }), me: Object.freeze({ nom: "I", acc: "me", det: "my", ind: "mine", refl: "myself" }) });
 /** makeThread({ hl, know, now }) → { say, ask, state }.  know: the givers (demo/knowledge.mjs makeKnowledge) or null (typed gaps). */
 export async function makeThread({ hl, know = null, now = () => new Date(), janus = null, log = null, getJson = undefined, verbEmbed = null, codeRouter = undefined, compare = process.env.CHAT_COMPARE === "1", compareRead = null } = {}) {
-  const parser0 = await rowsOfFor("eng"), pr = priorsFor("eng"), engine = await makeEngine({ hl });
+  // ON THE RECORD (pharos WRITES-TO-PHAROS): rowsOfFor parses and writes nothing, so what a turn parsed is noted here by hash and written as one entry when the turn ends
+  const read0 = await rowsOfFor("eng"), parsed = [];
+  const parser0 = { ...read0, rowsOf: (t, o) => { parsed.push(createHash("sha256").update(String(t ?? "")).digest("hex")); return read0.rowsOf(t, o); } };
+  const recordParses = () => {
+    if (!parsed.length) return;
+    const hashes = parsed.splice(0);
+    recordAct({ door: "native/chat/thread.mjs#makeThread", text: hashes.join(""), stem: "eng", used: ["pos"], allowDegraded: true, body: { texts: hashes.length, sha256: hashes.slice(0, 200), what: "rows read by the chat, not the canonical read; addr is of the hashes" } });
+  };
+  const pr = priorsFor("eng"), engine = await makeEngine({ hl });
   // THE REAL READER'S OWN DOOR FOR A MESSAGE (reading.js readerFor, Parsing fixes): the English reader is handed the names this thread was told, so a name typed without a capital is read as a name (the recaser); and which
   // language a message is in is asked before it is read (below, in turn()). Without readerFor the chat reads as it did.
   const parser = { ...parser0, rowsOf: (t, o) => dated(parser0.rowsOf(t, { known: [...new Set((cast?.referents ?? []).filter((b) => b.kind === "name").map((b) => b.forms?.[0]?.[0]).filter(Boolean))], ...(o ?? {}) })) };
@@ -392,7 +401,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   const langThreads = new Map();        // stem -> makeLangThread(...): one fold per other language the gate placed
   let pending = null;                   // { gap, args, question }: the last question no door has filled yet
   let chain = Promise.resolve();        // one message at a time: a slow lookup must not let the next message overtake it (found 2026-11-23)
-  const serial = (fn) => (...args) => { const run = chain.then(() => fn(...args)); chain = run.catch(() => {}); return run; };
+  const serial = (fn) => (...args) => { const run = chain.then(async () => { try { return await fn(...args); } finally { recordParses(); } }); chain = run.catch(() => {}); return run; };
 
   const refold = async () => {
     const h = sha(text); if (h === folded) return;   // cached at the current state: an unchanged thread is not folded again
