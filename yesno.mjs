@@ -9,7 +9,7 @@ const quote = (xs) => [...new Set(xs.map((c) => c.sentence))].slice(-2).map((s) 
 /** answerYesNo(question claim, told claims) -> { text, rests, said: "yes" | "no" | "not told" } | null */
 export function answerYesNo(q, told) {
   if (!q?.roles?.["kartṛ"]) return null;
-  const event = told.filter((c) => low(c.pred) === low(q.pred)), mine = event.filter((c) => c.roles["kartṛ"] === q.roles["kartṛ"]);
+  const event = told.filter((c) => low(c.pred) === low(q.pred)), mine = event.filter((c) => (c.participants?.filter((p) => p.role === "kartṛ").map((p) => p.ref) ?? [c.roles["kartṛ"]]).includes(q.roles["kartṛ"]));
   if (mine.length) { const c = mine.at(-1), yes = !!c.deny === !!q.deny; return { said: yes ? "yes" : "no", rests: [c.sentence], text: `${yes ? "Yes" : "No"}. You told me: ${quote([c])}` }; }
   return event.length ? { said: "not told", rests: event.map((c) => c.sentence), text: `You haven't told me that. What you did tell me is about someone else: ${quote(event)}` } : null;
 }
