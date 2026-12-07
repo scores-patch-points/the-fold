@@ -6,6 +6,7 @@
 // question, a model's sentence), a noun with the head of exactly one told being, or a pronoun that stood for exactly one, is nominated as it.
 import { createHash } from "node:crypto";
 import { toEot } from "../kernel/eot-rich.js";
+import { invertedCondition } from "../adapters/text/inverted-condition.js";
 
 const low = (w) => String(w ?? "").toLowerCase();
 const sha = (x) => createHash("sha256").update(x).digest("hex").slice(0, 12);
@@ -69,7 +70,7 @@ export function claims(clausesOf, who, { rows, text, order = null }) {
     // a role the reader holds as contested are said here
     const withCoordinated = (k) => [k, ...c.meaning.arcs.filter((a) => a.from === k && String(a.rel).split(":")[0] === "conj").flatMap((a) => withCoordinated(a.to))];
     const participants = core.flatMap((a) => withCoordinated(a.to).map((k) => ({ role: a.panini, ref: held(node.get(k)), says: said(node.get(k)), ...(a.karakaContested ? { contested: [...a.karakaContested] } : {}) })));
-    return { participants, gaps: c.gaps ?? [], pred: node.get(root).lemma, deny: c.polarity === "deny", asserted: c.asserted, relation: c.relation, sentence: text, hetu: core.some((a) => a.panini === "hetu"),
+    return { participants, gaps: c.gaps ?? [], pred: node.get(root).lemma, deny: c.polarity === "deny", asserted: c.asserted && !invertedCondition(tokens.find((x) => rec.surface.keyOfId[x.id] === root)?.id, tokens), relation: c.relation, sentence: text, hetu: core.some((a) => a.panini === "hetu"),
       roles: Object.fromEntries(core.map((a) => [a.panini, held(node.get(a.to))])), says: Object.fromEntries(core.map((a) => [a.panini, said(node.get(a.to))])),
       eventRoles: core.filter((a) => !node.get(a.to).referent && node.get(a.to).upos === "VERB").map((a) => a.panini),
       refs, unbound: refs.filter((r) => unbound.has(r)),

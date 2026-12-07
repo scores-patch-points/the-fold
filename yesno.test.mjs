@@ -11,3 +11,14 @@ test("plain and sourced", () => {
   assert.equal(answerYesNo(c("q", "paint", "anna"), told), null);
   assert.ok(isYesNo([{ upos: "AUX", lemma: "do" }], "did he?")); assert.ok(!isYesNo([{ upos: "PRON", lemma: "who" }], "who did?"));
 });
+
+test("what was only said as possible gets neither yes nor no, and is quoted as not settled", () => {
+  const maybe = { ...c("Marco might have signed the lease.", "sign", "marco"), asserted: false };
+  const a = answerYesNo(c("q", "sign", "marco"), [maybe]);
+  assert.equal(a.said, "not settled"); assert.doesNotMatch(a.text, /^(Yes|No)\b/); assert.match(a.text, /Marco might have signed the lease\./);
+});
+
+test("a stated claim still answers when a later one only wonders", () => {
+  const stated = { ...c("Marco signed the lease.", "sign", "marco"), asserted: true }, maybe = { ...c("Marco might not have signed the lease.", "sign", "marco", true), asserted: false };
+  assert.equal(answerYesNo(c("q", "sign", "marco"), [stated, maybe]).said, "yes");
+});
