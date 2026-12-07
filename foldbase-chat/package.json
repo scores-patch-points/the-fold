@@ -1,0 +1,1 @@
+{"name":"foldbase-chat","version":"0.1.0","type":"module","description":"The Ask chat of the Foldbase app: plain ES modules for a browser page and for node","scripts":{"test":"node --test test/*.test.mjs"}}
