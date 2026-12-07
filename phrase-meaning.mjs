@@ -4,6 +4,7 @@
 // DECLARED, typed in, English only: the frame is "what" + a form of "be" + the next word, an owner or article written as "the".
 // Only the phrase is sent, never the sentence around it.
 import { phraseExamples, archiveExamples } from "./phrase-source.mjs";
+import { definitionOf } from "../adapters/text/wiktionary-definition.mjs";
 
 /** frameOf(rows) -> { phrase, word, about } | null */
 export function frameOf(rows) {
@@ -18,7 +19,8 @@ export function frameOf(rows) {
 }
 
 const bare = (html) => { let out = "", inTag = false; for (const c of String(html ?? "")) { if (c === "<") inTag = true; else if (c === ">") inTag = false; else if (!inTag) out += c; } return out.split(/\s+/).filter(Boolean).join(" "); }; // regex-ok: white space only
-const get = async (url) => { const r = await fetch(url, { headers: { "user-agent": "khora-chat", accept: "application/json" }, signal: AbortSignal.timeout(8000) }); if (r.status === 404) return null; if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); };
+// the definition address is only the cited name of the entry: the words are read from the local pack (owner 2026-12-07), nothing is sent
+const get = async (url) => definitionOf(decodeURIComponent(url.slice(url.lastIndexOf("/") + 1)).split("_").join(" "));
 
 /** the sentences told that bear on a word: those holding it, and those with a pronoun for anything those hold */
 export function bearing(parse, cast, lemma) {
