@@ -21,6 +21,8 @@ const API = new Set(["/api/chat", "/api/new", "/api/state", "/api/doors", "/api/
 const pins = JSON.parse(fs.readFileSync(path.join(ROOT, "fold.json"), "utf8"));
 const base = process.env.FOLD_PINS_FROM ? path.resolve(process.env.FOLD_PINS_FROM) : ROOT;
 const at = Object.fromEntries(Object.entries(pins).map(([name, p]) => [name, path.resolve(base, p)]));
+// mathjs only widens arithmetic (the four operations work without it), so its absence is said and the chat starts
+if (at.mathjs && !fs.existsSync(at.mathjs)) { console.error(`the-fold: ${at.mathjs} is not installed: arithmetic is limited to the four operations (npm ci in khora)`); delete at.mathjs; }
 const missing = Object.entries(at).filter(([, dir]) => !fs.existsSync(dir));
 if (missing.length) {
   for (const [name, dir] of missing) console.error(`the-fold: pin ${name} absent: ${dir}`);
@@ -30,7 +32,7 @@ if (missing.length) {
 process.env.JANUS_HOME ||= at.janus;
 process.env.PHAROS_HOME ||= at.pharos;
 process.env.PENELOPE_HOME ||= at.penelope;
-process.env.MATHJS_DIR ||= at.mathjs;
+if (at.mathjs) process.env.MATHJS_DIR ||= at.mathjs;
 // NO EMBEDDING SERVICE unless asked: the engine can call one (for a near verb or a near passage). The Fold points it nowhere, so those steps are a typed gap in the trace.
 // FOLD_EMBEDDER=<url> turns an embedding service on, deliberately. The local model that words replies is a separate thing: FOLD_MOUTH (chat/settings.mjs).
 process.env.OLLAMA_URL = process.env.FOLD_EMBEDDER || "http://127.0.0.1:1";
