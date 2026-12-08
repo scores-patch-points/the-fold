@@ -3,8 +3,8 @@
 import test from "node:test"; import assert from "node:assert/strict";
 process.env.CHAT_PHAROS_DIR ??= (await import("node:fs")).mkdtempSync((await import("node:path")).join((await import("node:os")).tmpdir(), "passage-eye-"));
 const { makeThread } = await import("./thread.mjs");
-const { rowsOfFor } = await import("../reading.js");
-const { OLLAMA } = await import("../adapters/text/embed-personhood.js");
+const { rowsOfFor } = await import("../../Zenodotus/native/reading.js");
+const { OLLAMA } = await import("../../Zenodotus/native/adapters/text/embed-personhood.js");
 const reader = await rowsOfFor("eng"), embedder = await fetch(`${OLLAMA}/api/tags`).then((r) => r.ok, () => false);
 const skip = reader.gap ? `no English codec: ${reader.gap}` : embedder ? false : `no embedder at ${OLLAMA}`;
 const ask = async (told, q) => {

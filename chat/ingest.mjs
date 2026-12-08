@@ -13,8 +13,8 @@
 // saying happened; askFramed() says whose words an answer is. Direct quotation only: reported speech inside a quotation is a second frame, not read yet.
 //
 // ingestDocument(thread, text, { onRead, lang }) -> { paragraphs, read, sentences, facts, setAside: [{ text, why }], frames: [{ order, form, kriya, framed, holder, via, depth }], quoteGaps, gap }
-import { speechVerbFromActPrior, loadActPrior } from "../adapters/text/speech-frames.js";
-import { frameVerbs } from "../adapters/text/frames-layer.js";
+import { speechVerbFromActPrior, loadActPrior } from "../../Zenodotus/native/adapters/text/speech-frames.js";
+import { frameVerbs } from "../../Zenodotus/native/adapters/text/frames-layer.js";
 const SPEECH = new WeakMap();   // thread -> [{ order, a, b, holder, mode }]: where in the thread text reported speech lies (known part only)
 const STORE = new WeakMap();   // thread -> frames, so a question asked later can say whose words an answer is
 const paragraphsOf = (text) => {

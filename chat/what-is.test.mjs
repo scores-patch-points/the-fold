@@ -3,7 +3,7 @@
 import test from "node:test"; import assert from "node:assert/strict";
 process.env.CHAT_PHAROS_DIR ??= (await import("node:fs")).mkdtempSync((await import("node:path")).join((await import("node:os")).tmpdir(), "what-is-"));
 const { makeThread } = await import("./thread.mjs");
-const { rowsOfFor } = await import("../reading.js");
+const { rowsOfFor } = await import("../../Zenodotus/native/reading.js");
 const reader = await rowsOfFor("eng"), skip = reader.gap ? `no English codec: ${reader.gap}` : false;
 const TOLD = [
   "The name of my pet is Rupert.", "Priya booked the blue room.", "My locker code is Zanzibar-4471.", "The Amount of Contracts row 1 is 100.",

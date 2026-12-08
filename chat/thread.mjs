@@ -33,19 +33,19 @@ import { bindFromChain } from "./chain-who.mjs";   // who a pronoun is, where th
 import { makeLangThread } from "./thread-lang.mjs";
 import * as OUT from "./outcomes.mjs";   // what the person does after an answer a giver licensed: a push-back is a verdict, written to the log (outcomes.mjs)
 import { theoryOf } from "./discourse.mjs";   // the chat's theory of the conversation, read off the ledger below (the Discourse panel)
-import { rowsOfFor } from "../reading.js";
-import { recordAct } from "../the-fold/pharos-gate.mjs";
+import { rowsOfFor } from "../../Zenodotus/native/reading.js";
+import { recordAct } from "../../Zenodotus/native/the-fold/pharos-gate.mjs";
 import { translate, languageName } from "./translate.mjs";
-import * as READING from "../reading.js";   // readerFor (the language gate and the recaser: Parsing fixes) is optional here: a namespace import does not fail where it is not there yet
-import { splitSentences } from "../adapters/text/spans.js";
-import { priorsFor, abbreviationsFor } from "../the-fold/read-core.mjs";
-import { mereologyBuilder } from "../adapters/text/text-mereology.mjs";
-import { referentsInOrder } from "../adapters/text/referents-in-order.mjs";
-import { proformsOfParse, featsOf } from "../adapters/text/gender-from-corpus.js";
-import { classifyWord } from "../adapters/text/wordclass.js";
-import { loadNameGender, MIN_EVIDENCE } from "../adapters/text/name-gender.js";
+import * as READING from "../../Zenodotus/native/reading.js";   // readerFor (the language gate and the recaser: Parsing fixes) is optional here: a namespace import does not fail where it is not there yet
+import { splitSentences } from "../../Zenodotus/native/adapters/text/spans.js";
+import { priorsFor, abbreviationsFor } from "../../Zenodotus/native/the-fold/read-core.mjs";
+import { mereologyBuilder } from "../../Zenodotus/native/adapters/text/text-mereology.mjs";
+import { referentsInOrder } from "../../Zenodotus/native/adapters/text/referents-in-order.mjs";
+import { proformsOfParse, featsOf } from "../../Zenodotus/native/adapters/text/gender-from-corpus.js";
+import { classifyWord } from "../../Zenodotus/native/adapters/text/wordclass.js";
+import { loadNameGender, MIN_EVIDENCE } from "../../Zenodotus/native/adapters/text/name-gender.js";
 // the given-name prior (another session's module): a title before a name, then the name's dictionary given-name sense, then the Wikidata given-name snapshot, each saying where it came from and how often that source was right on held-out novels. Absent, the older table below is used if there is one, and the gap is said.
-const genderMod = await import("../adapters/text/gender-of-words.js").catch(() => null);
+const genderMod = await import("../../Zenodotus/native/adapters/text/gender-of-words.js").catch(() => null);
 import { makeIdeation } from "./ideation.mjs";
 import { weaveOne as weaveEntry, readKinds } from "./record.mjs";
 import { kinRuleOf, lintKinClaim, kinAtom } from "./janus-lint.mjs";
@@ -57,25 +57,25 @@ import { makeProjection, KINDS as WHERE_KINDS } from "./where.mjs";
 import { LABEL, MARK_TEXT, marksOf, candidates, judge, takenAs } from "./acts.mjs";
 import { settled } from "./hunt-check.mjs";
 import { compareBindings, compareSpeakers } from "./compare-read.mjs";
-import { quotesOf } from "../adapters/text/speakers.js";   // where a quotation opens and closes (a scan of the quote marks, no language): the canonical read's own piece
+import { quotesOf } from "../../Zenodotus/native/adapters/text/speakers.js";   // where a quotation opens and closes (a scan of the quote marks, no language): the canonical read's own piece
 import { condense } from "./condense.mjs";
 import { detok } from "./personas.mjs";
 // the puzzle reader is another session's organ (pure; imports only the reasoner): without it the door is off and says so
-const puzzleOrgan = await import("../organs/puzzle-reader.js").catch(() => null);
+const puzzleOrgan = await import("../../Zenodotus/native/organs/puzzle-reader.js").catch(() => null);
 // the void hunt (declare what is missing, read whole pages for what fills it) is another session's pair of organs, imported the same way: absent, the door is off and the search door answers
-const huntOrgan = await import("../organs/void-hunt.js").catch(() => null), huntSources = await import("../organs/hunt-sources.js").catch(() => null);
+const huntOrgan = await import("../../Zenodotus/native/organs/void-hunt.js").catch(() => null), huntSources = await import("../../Zenodotus/native/organs/hunt-sources.js").catch(() => null);
 // a near verb that stands in for the question's verb when the choice does not move the answer (organs/verb-equivalents.js, another session's; the owner, 2026-11-24: "if its within a DMD then why not?"),
 // with the frozen local embedder it needs. Either absent: no substitution, said in the trace (a typed gap, never a silent degrade).
 // the words that STATE a person's gender ("Natasha is a man"), as the English reader's declared lexicon (authored here, with the author as giver: no giver lists them; another language has no table, and a
 // statement of gender in it is read as any statement). "x" is "they".
 const GENDER_WORDS = Object.freeze({ man: "m", boy: "m", gentleman: "m", male: "m", woman: "f", girl: "f", lady: "f", female: "f", nonbinary: "x" });
-const verbOrgan = await import("../organs/verb-equivalents.js").catch(() => null), embedMod = await import("../adapters/text/embed-personhood.js").catch(() => null);
+const verbOrgan = await import("../../Zenodotus/native/organs/verb-equivalents.js").catch(() => null), embedMod = await import("../../Zenodotus/native/adapters/text/embed-personhood.js").catch(() => null);
 // THE CODE OFFER (the code session's measured mark, eval/route-mark): a request the chat would refuse is checked for closeness to what functions on this machine say they do. It measures TOPIC, not intent (63% of plain
 // requests hit; 3.7% of ordinary chat and 8.3% of non-data imperatives like "open the door" are flagged too: FRESH, developer-written stress set), so it is a WEAK hint: the chat only OFFERS, quotes the nearest function's own
 // words so a wrong offer looks wrong, and runs nothing until the user says yes. T = 0.673, the 97.5th percentile of the closeness of 300 NUS SMS messages (DEV), from eval/route-mark/RESULTS.md.
 const CODE_ROUTE_T = 0.673;
 const codeRoute = await import("./code-route.mjs").catch(() => null), codeMeaning = await import("./code-meaning.mjs").catch(() => null);
-const langid = await import("../the-fold/langid.mjs").catch(() => null);
+const langid = await import("../../Zenodotus/native/the-fold/langid.mjs").catch(() => null);
 const langPlace = await import("./language-place.mjs").catch(() => null);   // which other language's prior holds a short message's words (the gate's undecided case)
 let identifierWorksP = null, identifierKnown = null;   // whether this priors home has a language identifier at all (the 20-file stand-in has none): tested once, on a fixed English sentence
 const identifierWorks = () => (identifierWorksP ??= Promise.resolve().then(() => langid?.identifyLanguage?.("This is a sentence written in English.")).then((r) => r?.language === "eng").catch(() => false).then((v) => (identifierKnown = v)));
@@ -117,10 +117,10 @@ export function calculate(rows) {
 // THE MATH ORGAN (the-fold/arithmetic.js) with mathjs: expressions with brackets, powers and roots, unit conversions, statistics, one-unknown equations. A number is computed, never generated.
 // mathjs is the engine handed to the organ. It is looked for in $MATHJS_DIR, then as an installed package, then in the sibling khora checkout; none of the three is a typed gap in the state, and the
 // reader's own four-operator reading above still answers.
-const mathMod = await import("../the-fold/arithmetic.js").catch(() => null);
+const mathMod = await import("../../Zenodotus/native/the-fold/arithmetic.js").catch(() => null);
 const mathLib = await (async () => {
   const entry = (dir) => new URL(`file://${dir}/lib/esm/index.js`).href;
-  const sibling = new URL("../../../khora/node_modules/mathjs/lib/esm/index.js", import.meta.url).href;
+  const sibling = new URL("../../khora/node_modules/mathjs/lib/esm/index.js", import.meta.url).href;
   for (const at of [process.env.MATHJS_DIR ? entry(process.env.MATHJS_DIR) : null, "mathjs", sibling].filter(Boolean)) {
     try { const m = await import(at); return m.create(m.all); } catch { /* the next place */ }
   }
@@ -1558,7 +1558,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     }
     if (!r) {
       // A CODEC THAT IS CATALOGUED BUT NOT INSTALLED IS NOT "NO CODEC" (as the reader's gate says it): the gap names the licence and the command that builds it
-      const cs = (await import("../adapters/text/grammar-ud.js")).codecStatus(lang);
+      const cs = (await import("../../Zenodotus/native/adapters/text/grammar-ud.js")).codecStatus(lang);
       r = cs.pointed && !cs.held
         ? { type: "unread", handled: false, gap: "codec_not_vendored", text: `That looks like ${name}. A reader for it is catalogued (${cs.licence ?? "licence not redistributable"}) but not installed on this machine, so I haven't read it. ${cs.why ?? ""}`.trim() }
         : { type: "unread", handled: false, gap: "no_codec", text: `That looks like ${name}, but I have no reader for it, so I haven't read it.` };

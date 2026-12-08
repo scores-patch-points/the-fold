@@ -5,7 +5,7 @@ import test from "node:test"; import assert from "node:assert/strict";
 let thread = null, why = null;
 try { const { makeThread } = await import("./thread.mjs"); thread = await makeThread({ hl: "http://127.0.0.1:1", know: null, codeRouter: null, now: () => new Date("2026-11-23T14:51:00") }); } catch (e) { why = String(e?.message ?? e).slice(0, 100); }
 // the given-name prior (title, dictionary given-name sense, Wikidata snapshot) is another session's module: the tests that depend on it say so, and hold either way
-const prior = (await import("../adapters/text/gender-of-words.js").catch(() => null))?.makeDefaultNameGenderPrior?.({}), HAVE = !!prior && !prior.missing;
+const prior = (await import("../../Zenodotus/native/adapters/text/gender-of-words.js").catch(() => null))?.makeDefaultNameGenderPrior?.({}), HAVE = !!prior && !prior.missing;
 const T = { skip: thread ? false : `no reader here: ${why}` };
 test("a statement is read in order; a question about it is answered by referent, with its sentence", T, async () => {
   const r = await thread.turn("Mina gave Jonathan a book. She lives in the village.");
@@ -109,7 +109,7 @@ test("a person whose gender is not settled is told with “they” (plural verb)
 });
 // the near-verb stand-in (organs/verb-equivalents.js, another session's), with fixed directions standing in for the embedder (a codec stands in for a codec). The tests that need the organ say so and hold
 // either way: without it nothing is substituted and the trace says why (the last one here).
-const verbMod = await import("../organs/verb-equivalents.js").catch(() => null), HAVE_VERB = !!verbMod?.standsIn, HAVE_NEAR = HAVE_VERB && !!verbMod?.DIALS?.nearMissSigma;
+const verbMod = await import("../../Zenodotus/native/organs/verb-equivalents.js").catch(() => null), HAVE_VERB = !!verbMod?.standsIn, HAVE_NEAR = HAVE_VERB && !!verbMod?.DIALS?.nearMissSigma;
 const NEEDS_VERB = { skip: !thread ? T.skip : HAVE_VERB ? false : "the verb-equivalents organ is not in this checkout" }, NEEDS_NEAR = { skip: !thread ? T.skip : HAVE_NEAR ? false : "the verb-equivalents organ (with near misses) is not in this checkout" };
 const D = 24, dir = (i, ...o) => { const v = new Array(D).fill(0); v[i] = 1; o.forEach(([j, x]) => { v[j] = x; }); return v; };
 const VEC = { make: dir(0, [10, 0.1]), create: dir(0, [10, 0.2]), build: dir(0, [11, 0.3]), give: dir(1, [0, 0.4]) }, NEAR_MISS = { ...VEC, build: dir(0, [11, 2.0]) };   // build at 0.44 against a bar of 0.51: a near miss

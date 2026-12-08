@@ -8,7 +8,7 @@
 // door (opts.hl), and only for what the givers say about a word.
 // Moved out of holograph-viewer/chat-server.mjs on 2026-11-23 so the thread chat (native/demo) and the book panel share one code.
 
-const K = (p) => import(new URL(`../../${p}`, import.meta.url).href);   // khora-root-relative import, as the viewer's K() did
+const K = (p) => import(new URL(`../../Zenodotus/${p}`, import.meta.url).href);   // khora-root-relative import, as the viewer's K() did
 
 const WH_KARAKA = Object.freeze({ where: ["adhikaraṇa"], when: ["kāla"], why: ["hetu"], how: ["karaṇa", "kriyāviśeṣaṇa"], whence: ["apādāna"], whither: ["karman"], wherefore: ["hetu"] });
 const WH = new Set(["who", "whom", "whose", "what", "which", "where", "when", "why", "how", "whence", "whither", "wherefore"]);
@@ -627,7 +627,7 @@ function subtreeText(rows, id) {
 async function passageAnswer(Q, { polarity = false, neg = false } = {}) {
   const sents = String(S.text ?? "").split(/(?<=[.!?])\s+/).map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => x.length > 20);
   if (!sents.length || !Q.kriya) return null;
-  let E; try { E = await import("../adapters/text/embed-personhood.js"); } catch { return null; }
+  let E; try { E = await import("../../Zenodotus/native/adapters/text/embed-personhood.js"); } catch { return null; }
   const e = E.makeEmbedder?.(); if (!e) return null;
   const kw = Q.filled?.find((w) => w.label === "kartṛ") ?? Q.filled?.[0];
   let names = kw ? (kw.names?.length ? [...kw.names] : (kw.head ? [kw.head] : [])) : [];

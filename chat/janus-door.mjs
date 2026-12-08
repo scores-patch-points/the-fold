@@ -13,7 +13,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SPIRAL = path.join("native", "organs", "reasoning-spiral.js");
-const where = () => [process.env.JANUS_HOME, path.resolve(HERE, "..", "..", "..", "janus"), path.join(os.homedir(), "Documents", "janus")].filter(Boolean);
+const where = () => [process.env.JANUS_HOME, path.resolve(HERE, "..", "..", "janus"), path.join(os.homedir(), "Documents", "janus")].filter(Boolean);
 
 export function janusHome() { return where().find((d) => fs.existsSync(path.join(d, SPIRAL))) ?? null; }
 

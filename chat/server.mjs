@@ -3,7 +3,7 @@
 // What you say is read into the thread's fold; what you ask is answered from it (thread.mjs); everything is written to pharos
 // (record.mjs). The same engine runs the book panel. The givers (the hyperlexicon, the dictionary, Wikidata) are reached only for what
 // the thread cannot say, and a reply that used one says so.
-process.env.FOLD_PHRASES ||= "1";
+import "./settings.mjs";   // before anything else: how the chat behaves, the same for every program that starts it
 import * as PRIVACY from "./privacy.mjs";   // first: the door out is shut to the person's setting before anything else loads
 import http from "node:http";
 import fs from "node:fs";
@@ -14,13 +14,13 @@ import { openLog, weaveSay, weaveQuestion, weaveOne, LOG_DIR } from "./record.mj
 import { mountJanus } from "./janus-door.mjs";
 import { listPersonas, fetchPrompt, readPersona, REPO, BRANCH, CACHE as PERSONA_CACHE } from "./personas.mjs";
 import { createHash } from "node:crypto";
-import { splitSentences } from "../adapters/text/spans.js";
+import { splitSentences } from "../../Zenodotus/native/adapters/text/spans.js";
 import { disclose, LIMITS as DISCLOSE } from "./disclose.mjs";
 import { translate, languageName } from "./translate.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4861);
-const know = await (async () => { try { const { makeKnowledge } = await import("../demo/knowledge.mjs"); return makeKnowledge(); } catch (e) { console.error("givers unavailable:", String(e?.message ?? e).slice(0, 120)); return null; } })();
+const know = await (async () => { try { const { makeKnowledge } = await import("../../Zenodotus/native/demo/knowledge.mjs"); return makeKnowledge(); } catch (e) { console.error("givers unavailable:", String(e?.message ?? e).slice(0, 120)); return null; } })();
 const log = openLog();
 // janus is mounted with its OWN door onto the same log (writer "janus"): its verdicts are its own entries, not the chat's. Not found = a
 // typed gap in the state and in every reply that needed it (janus-door.mjs), never a silent degrade.

@@ -8,7 +8,7 @@
 import path from "node:path"; import { pathToFileURL } from "node:url";
 import { beings, claims as eotClaims } from "./eot-claims.mjs";
 import { bindFromChain } from "./chain-who.mjs";
-import { makeGary } from "../organs/gary.js";
+import { makeGary } from "../../Zenodotus/native/organs/gary.js";
 
 const low = (w) => String(w ?? "").toLowerCase();
 /** storyAsk(rows) -> the row the story is to be about, or null */

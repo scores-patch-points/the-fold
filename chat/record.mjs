@@ -6,10 +6,10 @@
 import path from "node:path";
 import os from "node:os";
 import { pathToFileURL } from "node:url";
-import { weaveAsk } from "../demo/record.mjs";
+import { weaveAsk } from "../../Zenodotus/native/demo/record.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, "..", "..", "..", "pharos");
+const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, "..", "..", "pharos");
 const P = await import(pathToFileURL(path.join(pharosHome, "lib", "pharos.mjs")).href);
 
 export const LOG_DIR = process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo");   // the same log foldcode's demo writes to

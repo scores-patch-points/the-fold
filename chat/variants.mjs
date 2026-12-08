@@ -3,7 +3,7 @@
 // preferred. A word with an interjection of its own ("yo") is left alone. What the person typed is kept beside it, never overwritten; every finding is
 // kept in the log, so it is asked once. The dictionary is on this machine: nothing is sent.
 // DECLARED, typed in, English: which gloss openings count, the closed classes, and how rarely the reader must have seen a word before it is asked about.
-import { definitionOf } from "../adapters/text/wiktionary-definition.mjs";
+import { definitionOf } from "../../Zenodotus/native/adapters/text/wiktionary-definition.mjs";
 const plain = (t) => (t.includes("[") || t.includes("{") ? null : t);   // markup left in a target is not a word
 export const DIALS = Object.freeze({ rare: 5, longest: 6 });
 const OF = ["alternative spelling of ", "pronunciation spelling of ", "abbreviation of ", "initialism of ", "contraction of ", "alternative letter-case form of ", "eye dialect spelling of ", "misspelling of "];

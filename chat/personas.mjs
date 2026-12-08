@@ -12,10 +12,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { rowsOfFor } from "../reading.js";
-import { splitSentences } from "../adapters/text/spans.js";
-import { priorsFor, abbreviationsFor } from "../the-fold/read-core.mjs";
-import { featsOf } from "../adapters/text/gender-from-corpus.js";
+import { rowsOfFor } from "../../Zenodotus/native/reading.js";
+import { splitSentences } from "../../Zenodotus/native/adapters/text/spans.js";
+import { priorsFor, abbreviationsFor } from "../../Zenodotus/native/the-fold/read-core.mjs";
+import { featsOf } from "../../Zenodotus/native/adapters/text/gender-from-corpus.js";
 
 export const REPO = "asgeirtj/system_prompts_leaks", BRANCH = "main";
 export const CACHE = process.env.KHORA_PERSONA_CACHE || path.join(os.homedir(), ".khora", "personas");

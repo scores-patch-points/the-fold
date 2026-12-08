@@ -17,13 +17,13 @@
 //   makeLangThread({ lang, hl }) -> { lang, say(text), ask(question), state() }   or  { gap }  when the language has no parser
 import { makeEngine } from "./engine.mjs";
 import { languageName } from "./translate.mjs";
-import { rowsOfFor } from "../reading.js";
-import { splitSentences } from "../adapters/text/spans.js";
-import { priorsFor } from "../the-fold/read-core.mjs";
-import { mereologyBuilder } from "../adapters/text/text-mereology.mjs";
-import { referentsInOrder } from "../adapters/text/referents-in-order.mjs";
-import { proformsOfParse } from "../adapters/text/gender-from-corpus.js";
-import { classifyWord } from "../adapters/text/wordclass.js";
+import { rowsOfFor } from "../../Zenodotus/native/reading.js";
+import { splitSentences } from "../../Zenodotus/native/adapters/text/spans.js";
+import { priorsFor } from "../../Zenodotus/native/the-fold/read-core.mjs";
+import { mereologyBuilder } from "../../Zenodotus/native/adapters/text/text-mereology.mjs";
+import { referentsInOrder } from "../../Zenodotus/native/adapters/text/referents-in-order.mjs";
+import { proformsOfParse } from "../../Zenodotus/native/adapters/text/gender-from-corpus.js";
+import { classifyWord } from "../../Zenodotus/native/adapters/text/wordclass.js";
 
 export async function makeLangThread({ lang, hl = "http://127.0.0.1:1" } = {}) {
   if (!lang || lang === "eng") throw new TypeError("makeLangThread is for a language other than English; English has the full thread (makeThread)");
