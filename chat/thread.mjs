@@ -173,9 +173,17 @@ const sha = (s) => createHash("sha256").update(String(s)).digest("hex").slice(0,
 // the closed paradigm of the two participants, for SAYING a told "I" to the one who told it ("you") and a told "you" back as "I": a form by its place in the clause (subject, object, possessive before a noun, possessive alone, reflexive)
 const PARTICIPANT_FORMS = Object.freeze({ you: Object.freeze({ nom: "you", acc: "you", det: "your", ind: "yours", refl: "yourself" }), me: Object.freeze({ nom: "I", acc: "me", det: "my", ind: "mine", refl: "myself" }) });
 /** makeThread({ hl, know, now }) → { say, ask, state }.  know: the givers (demo/knowledge.mjs makeKnowledge) or null (typed gaps). */
+/** a thread that cannot read: it answers every message with the reason and holds nothing */
+export function unreadingThread(id, why) {
+  const text = `I can't read anything right now, so nothing you type is taken in. ${why}. Set up what is missing and restart me.`;
+  const reply = async (message) => ({ question: String(message ?? ""), type: "unread", handled: false, gap: "no_reader", text, tools: [], cites: [], trace: [{ step: "reader", gap: why }] });
+  return { id, turn: reply, ask: reply, say: reply, setPersona: async () => {}, discourse: () => ({ gap: why }), ledger: () => [], doors: () => [], bindings: () => [], participants: () => [], compareDone: async () => {}, ideation: null, engine: { S: {} }, state: () => ({ id, sentences: 0, referents: 0, reader: why }) };
+}
 export async function makeThread({ hl, know = null, now = () => new Date(), janus = null, log = null, getJson = undefined, verbEmbed = null, codeRouter = undefined, compare = process.env.CHAT_COMPARE === "1", compareRead = null } = {}) {
   // ON THE RECORD (pharos WRITES-TO-PHAROS): rowsOfFor parses and writes nothing, so what a turn parsed is noted here by hash and written as one entry when the turn ends
   const read0 = await rowsOfFor("eng"), parsed = [];
+  // A READER THAT DID NOT LOAD IS SAID, to every message, with what is missing (it used to surface as "read0.rowsOf is not a function")
+  if (typeof read0?.rowsOf !== "function") return unreadingThread(`thread:unread-${createHash("sha256").update(`${now().toISOString()}${Math.random()}`).digest("hex").slice(0, 16)}`, read0?.gap ?? "the English reader did not load");
   const parser0 = { ...read0, rowsOf: (t, o) => { parsed.push(createHash("sha256").update(String(t ?? "")).digest("hex")); return read0.rowsOf(t, o); } };
   const recordParses = () => {
     if (!parsed.length) return;
