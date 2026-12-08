@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { toEot } from "../kernel/eot-rich.js";
 import { invertedCondition } from "../adapters/text/inverted-condition.js";
+import { mereologyBuilder, alignRows } from "../adapters/text/text-mereology.mjs";
 
 const low = (w) => String(w ?? "").toLowerCase();
 const sha = (x) => createHash("sha256").update(x).digest("hex").slice(0, 12);
@@ -47,6 +48,28 @@ export function beings(parse, cast) {
 const CONTENT = new Set(["NOUN", "PROPN", "VERB", "ADJ", "NUM"]);
 /** the beings most of these claims are about, most often first */
 export const mostly = (claims, keep = 3) => { const n = new Map(); for (const c of claims) for (const r of c.refs ?? []) if (r.startsWith("ref:")) n.set(r, (n.get(r) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1]).slice(0, keep).map(([r]) => r); };
+// ONE ROAD FOR WHO TOOK PART (2026-12-07): the holograph tree (text-mereology) knows that a relative word is the thing its clause hangs on, that a cleft fills the
+// clause's missing role, and who does an open complement ("tried to paint"). A claim asks the tree's frames for these, so the two cannot disagree about them.
+const HANGS = new Set(["acl", "csubj"]);                                                   // the relations a relative or cleft clause hangs by
+const NOT_ITS_OWN_WORDS = new Set(["conj", "cc", "acl", "csubj", "parataxis", "punct"]);   // as the tree's own phrase: a participant's words are not its partner's, nor its relative clause
+const baseRel = (r) => String(r?.deprel ?? "").split(":")[0];
+
+/** tree(rows, text) -> { frame(verbRowId) -> [{ role, id }], at(rowId) -> [start, end] in `text` of the participant's own words, or null where they were not found } */
+function tree(rows, text) {
+  const sentence = { order: 0, rows }, whole = mereologyBuilder(text); whole.add(sentence);
+  const m = whole.finish(), node = new Map(m.nodes.map((n) => [n.id, n]));
+  const rowId = (id) => { const n = node.get(id), tok = n?.level === "token" ? n : node.get(n?.head); return tok ? Number(tok.id.slice(tok.id.indexOf(".t") + 2)) : null; };
+  const frames = new Map(m.frames.map((f) => [rowId(f.node), Object.entries(f.roles).flatMap(([role, ids]) => ids.map((id) => ({ role, id: rowId(id) })))]));
+  const { spans } = alignRows(text, [sentence]);
+  const at = (id) => {
+    if (!spans.has(`0:${id}`)) return null;
+    let from = Infinity, to = -Infinity; const seen = new Set(), todo = [id];
+    while (todo.length) { const i = todo.pop(); if (seen.has(i)) continue; seen.add(i); const s = spans.get(`0:${i}`); if (s) { from = Math.min(from, s[0]); to = Math.max(to, s[1]); } for (const k of rows) if (k.head === i && !NOT_ITS_OWN_WORDS.has(baseRel(k))) todo.push(k.id); }
+    return [from, to];
+  };
+  return { frame: (id) => frames.get(id) ?? [], at };
+}
+
 /** claims(clausesOf, who, { rows, text, order }) -> the clauses. order null: text outside the thread, its beings nominated */
 export function claims(clausesOf, who, { rows, text, order = null }) {
   if (!rows?.length) return [];
@@ -59,6 +82,7 @@ export function claims(clausesOf, who, { rows, text, order = null }) {
     if (!a) { a = `mention:${sha(text)}:${x.id}`; if (n.upos === "PRON") unbound.add(a); }
     n.referent = a;
   }
+  const holograph = tree(tokens, text), everyNode = new Map(rec.meaning.nodes.map((n) => [n.key, n])), idOf = new Map(tokens.map((x) => [rec.surface.keyOfId[x.id], x.id])), rowAt = new Map(tokens.map((x) => [x.id, x]));
   return clausesOf(rec.meaning, "eng").map((c) => {
     const node = new Map(c.meaning.nodes.map((n) => [n.key, n])), root = c.meaning.arcs.find((a) => !a.from).to;
     const held = (n) => n.referent ?? (n.upos === "VERB" || n.upos === "AUX" ? `event:${low(n.lemma)}` : `quality:${low(n.lemma)}`);
@@ -69,9 +93,19 @@ export function claims(clausesOf, who, { rows, text, order = null }) {
     // EVERY PARTICIPANT, not one per role: `roles` and `says` keep one address a role, so two in one role, the second of a coordinated pair ("Dana and Omar") and
     // a role the reader holds as contested are said here
     const withCoordinated = (k) => [k, ...c.meaning.arcs.filter((a) => a.from === k && String(a.rel).split(":")[0] === "conj").flatMap((a) => withCoordinated(a.to))];
-    const participants = core.flatMap((a) => withCoordinated(a.to).map((k) => ({ role: a.panini, ref: held(node.get(k)), says: said(node.get(k)), ...(a.karakaContested ? { contested: [...a.karakaContested] } : {}) })));
+    const direct = core.flatMap((a) => withCoordinated(a.to).map((k) => ({ role: a.panini, id: idOf.get(k), contested: a.karakaContested })));
+    const rootId = idOf.get(root), verb = rowAt.get(rootId), host = verb && HANGS.has(baseRel(verb)) ? verb.head : null;
+    const framed = holograph.frame(rootId), has = (list, p) => list.some((q) => q.role === p.role && q.id === p.id);
+    // the relative word gives way to the thing it stands for, where the tree put that thing in its role
+    const stoodFor = direct.filter((p) => host !== null && rowAt.get(p.id)?.upos === "PRON" && !has(framed, p) && has(framed, { role: p.role, id: host }));
+    const added = framed.filter((p) => !has(direct, p)).map((p) => ({ ...p, contested: rowAt.get(p.id)?.karakaContested }));
+    const taking = [...direct.filter((p) => !stoodFor.includes(p)), ...added].map((p) => ({ ...p, node: everyNode.get(rec.surface.keyOfId[p.id]) })).filter((p) => p.node);
+    const participants = taking.map((p) => ({ role: p.role, ref: held(p.node), says: said(p.node), at: holograph.at(p.id), ...(p.contested ? { contested: [...p.contested] } : {}) }));
+    // `roles` and `says` keep one address a role: filled from the tree where the clause itself had none, or had only the relative word
+    const filled = [...new Set(added.map((p) => p.role))].filter((role) => !core.some((a) => a.panini === role && !stoodFor.some((s) => s.role === role && s.id === idOf.get(a.to))));
+    const fill = (of) => Object.fromEntries(filled.map((role) => { const p = taking.find((q) => q.role === role); return [role, of(p.node)]; }));
     return { participants, gaps: c.gaps ?? [], pred: node.get(root).lemma, deny: c.polarity === "deny", asserted: c.asserted && !invertedCondition(tokens.find((x) => rec.surface.keyOfId[x.id] === root)?.id, tokens), relation: c.relation, sentence: text, hetu: core.some((a) => a.panini === "hetu"),
-      roles: Object.fromEntries(core.map((a) => [a.panini, held(node.get(a.to))])), says: Object.fromEntries(core.map((a) => [a.panini, said(node.get(a.to))])),
+      roles: { ...Object.fromEntries(core.map((a) => [a.panini, held(node.get(a.to))])), ...fill(held) }, says: { ...Object.fromEntries(core.map((a) => [a.panini, said(node.get(a.to))])), ...fill(said) },
       eventRoles: core.filter((a) => !node.get(a.to).referent && node.get(a.to).upos === "VERB").map((a) => a.panini),
       refs, unbound: refs.filter((r) => unbound.has(r)),
       words: c.meaning.nodes.filter((n) => CONTENT.has(n.upos)).map(said).filter(Boolean),
