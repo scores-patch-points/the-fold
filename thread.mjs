@@ -1556,10 +1556,19 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       const s = await lt.say(text), n = s?.sentences ?? 0;
       r = { type: "read", handled: true, sentences: n, facts: [], referents: [], text: attached ? `I read it: ${n} ${n === 1 ? "sentence" : "sentences"}. What would you like to know about it?` : n ? "Noted." : "Noted, though I found nothing in it to hold." };
     }
-    r ??= { type: "unread", handled: false, gap: "no_codec", text: `That looks like ${name}, but I have no reader for it, so I haven't read it.` };
+    if (!r) {
+      // A CODEC THAT IS CATALOGUED BUT NOT INSTALLED IS NOT "NO CODEC" (as the reader's gate says it): the gap names the licence and the command that builds it
+      const cs = (await import("../adapters/text/grammar-ud.js")).codecStatus(lang);
+      r = cs.pointed && !cs.held
+        ? { type: "unread", handled: false, gap: "codec_not_vendored", text: `That looks like ${name}. A reader for it is catalogued (${cs.licence ?? "licence not redistributable"}) but not installed on this machine, so I haven't read it. ${cs.why ?? ""}`.trim() }
+        : { type: "unread", handled: false, gap: "no_codec", text: `That looks like ${name}, but I have no reader for it, so I haven't read it.` };
+      if (r.gap === "codec_not_vendored") step.gap = r.gap;
+    }
     let shown = { question: text, tools: [], cites: [], ...r, language: lang, foreign: true, trace: [{ ...step, ...(r.spanLanguage ? { answeredFrom: r.spanLanguage, askedAs: r.askedAs } : {}) }] };
     // an answer is the copied words of what was said, already in that language: only the chat's own words are worded in it
-    if (!(r.type === "answer" && r.spanLanguage !== "eng")) {
+    // a reply that carries a command to type is left as written
+    if (r.gap === "codec_not_vendored") shown = { ...shown, language: "eng", wanted: lang };
+    else if (!(r.type === "answer" && r.spanLanguage !== "eng")) {
       // FOLD_MOUTH_ASKED holds here too: a host with a switch for the voice gets the model's wording only for a message that asks for it
       const t = !process.env.FOLD_MOUTH_ASKED || mouth ? await translate(r.text, lang) : { ok: false, why: "the voice was not asked for" };
       shown = t.ok ? { ...shown, text: t.text, original: r.text, translatedBy: t.by } : { ...shown, language: "eng", wanted: lang, translationGap: t.why };
