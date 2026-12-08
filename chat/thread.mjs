@@ -157,9 +157,11 @@ function dated(rows) {
   });
 }
 // small talk: closed-class words only, and only when the whole message is short
-const HELP_TEXT = "I can tell you the date and the time, do arithmetic, define words, look up well-known people, and remember what you tell me and answer questions about it. I can't write, research or act on requests, and there's no language model in me.";
+// WHAT THE CHAT IS, SAID FROM WHAT IS RUNNING (it used to say "there is no language model in me" while one was wording the replies)
+export const helpText = (model = modelName()) => `I can tell you the date and the time, do arithmetic, define words, look up well-known people, and remember what you tell me and answer questions about it. ${model ? `A small language model on this computer (${model}) words some of my replies.` : "I can't write, research or act on requests, and there's no language model in me."}`;
+export const selfText = (model = modelName()) => `I'm a program that reads what you tell me into a map of who did what to whom, and answers from it. ${model ? `A small language model on this computer (${model}) words some of my replies; what I state as fact comes from what you've told me, from sources I name (English Wiktionary, Wikidata, Wikipedia) or from calculation.` : "There is no language model in me: I only know what you've said, plus English Wiktionary, Wikidata and Wikipedia when I have to look something up, and I say when I do."}`;
 // the English reader's small-talk table (a declared parameter of the English reader, one place): word -> the social reply. Authored chrome.
-const SMALL = [[["hello", "hi", "hey", "greeting"], "Hello."], [["thank", "thanks"], "You're welcome."], [["bye", "goodbye"], "Goodbye."], [["help"], HELP_TEXT]];
+const SMALL = [[["hello", "hi", "hey", "greeting"], "Hello."], [["thank", "thanks"], "You're welcome."], [["bye", "goodbye"], "Goodbye."], [["help"], helpText]];
 const NOMINAL = new Set(["PROPN", "NOUN", "PRON"]);
 // a REQUEST (an imperative): the reader marks the root verb Mood=Imp, or as a bare infinitive (VerbForm=Inf), and it has no subject, no
 // auxiliary and no "to" of its own ("go research it", "tell me a joke"); such a sentence is not a fact and is not read into the fold
@@ -748,7 +750,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       return done({ type: "calculation", handled: true, text: calc.error ? `That's a ${calc.error}, so there is no answer.` : `${shown}.`, from: computed ? computed.by : "arithmetic", ...(calc.error ? {} : { calc: { expression: calc.expression, value: shown, by: computed ? computed.by : "the reader's arithmetic" } }) });
     }
     // "help", "help me": a longer message that merely contains the word is about something else
-    if ((has("help") && wordsOf.length <= 2) || (has("what") && has("can") && has("you", "u") && has("do"))) { trace.push({ step: "help" }); return done({ type: "help", handled: true, text: HELP_TEXT }); }
+    if ((has("help") && wordsOf.length <= 2) || (has("what") && has("can") && has("you", "u") && has("do"))) { trace.push({ step: "help" }); return done({ type: "help", handled: true, text: helpText() }); }
     if (has("how") && has("you", "u") && wordsOf.length <= 4) return done({ type: "smalltalk", handled: true, text: "I'm a program, so I don't have good days or bad ones, but I'm working." });
     if (wordsOf.length === 1 && WH_ANY.has(wordsOf[0])) return done({ type: "relational", handled: false, gap: "needs_more", text: `${cap(wordsOf[0])} what? Tell me a bit more and I'll try.` });
     // time and place: the clock, a code-giver
@@ -761,7 +763,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     // self, without a persona: "who are you?" ("u" is the one alias of "you" the reader cannot tag). What the system IS is code-given, and says so.
     if (wh && WH.has(lemma(wh)) && qRows.some(isYou)) {
       trace.push({ step: "self", giver: "the system's own description (code)" });
-      return done({ type: "self", handled: true, from: "my own description", text: "I'm a program that reads what you tell me into a map of who did what to whom, and answers from it. There is no language model in me: I only know what you've said, plus English Wiktionary, Wikidata and Wikipedia when I have to look something up, and I say when I do." });
+      return done({ type: "self", handled: true, from: "my own description", text: selfText() });
     }
     // "what does serendipity mean?": a word's meaning, from the dictionary on this machine (no outside call, and a rare word is what a definition is for)
     { const rt = qRows.find((r) => r.head === 0 && r.upos !== "PUNCT"), subj = rt && DEFINE_VERBS.has(lemma(rt)) && wh && lemma(wh) === "what" ? (qRows.find((r) => r.head === rt.id && String(r.deprel).startsWith("nsubj") && !isYou(r) && r.upos !== "PRON") ?? qRows.find((r) => r.head === rt.id && ["compound", "xcomp", "obj"].includes(r.deprel) && r.upos !== "PRON" && r.upos !== "AUX" && !isYou(r) && lemma(r) !== "what")) : null;
@@ -1422,7 +1424,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         return finish({ ...out, ideaIds: [] }, added);
       }
       case "social": {   // positive evidence only: an opening interjection, or a known greeting or thanks
-        if (small) return finish(last = { type: "smalltalk", handled: true, text: small[1], question: t, tools: [], trace: [{ step: "smalltalk" }] });
+        if (small) return finish(last = { type: "smalltalk", handled: true, text: typeof small[1] === "function" ? small[1]() : small[1], question: t, tools: [], trace: [{ step: "smalltalk" }] });
         return finish(last = { type: "social", handled: true, text: "Okay.", question: t, tools: [], trace: [{ step: "social", read: "an opening interjection and nothing else: an acknowledgement, not a fact" }] });
       }
       case "fragment": {   // a bare word or phrase with no predicate and nothing that marks it as a remark: a man does not guess, and does not phone the library with it
