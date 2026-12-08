@@ -20,7 +20,7 @@ test("the marks: a negative particle, adverb, pronoun or argument determiner neg
 for (const [told, q] of [["Wren never called Emric.", "Who did Wren call?"], ["No, Wren never called Emric.", "Who did Wren call?"], ["Bastian never visited Lisbon.", "Who visited Lisbon?"]]) {
   test(`“${told}” is not answered as affirmed`, async () => {
     const r = await ask(told, q);
-    assert.ok(r.handled === false || String(r.text).startsWith("Not "), String(r.text));
+    assert.ok(r.handled === false || String(r.text).startsWith("Nothing here says "), String(r.text));
   });
 }
 

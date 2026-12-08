@@ -22,6 +22,13 @@ const TELL = new Set(["tell", "say", "mention"]), TALK = new Set(["talk", "discu
 const under = (rows, id) => { const sub = new Set([id]); for (let grew = true; grew;) { grew = false; for (const r of rows) if (sub.has(r.head) && !sub.has(r.id)) { sub.add(r.id); grew = true; } } return rows.filter((r) => sub.has(r.id)).sort((a, b) => a.id - b.id); };
 
 /** makeMemory({ turns }) — `turns` reads the conversation's turns off the log's projection (where.mjs): this module keeps nothing */
+/** the words that qualify a noun: everything hung under it that says WHICH one, by the reader's own relations (never its articles, prepositions, copula or punctuation) */
+const QUALIFIES = new Set(["nmod", "nmod:poss", "compound", "amod", "nummod", "appos", "flat", "obl"]);
+export const qualifiers = (rows, noun) => {
+  const out = [], walk = (id) => { for (const r of rows) if (r.head === id && QUALIFIES.has(r.deprel)) { out.push(String(r.lemma ?? r.form ?? "").toLowerCase()); walk(r.id); } };
+  walk(noun.id); return out;
+};
+
 export function makeMemory({ turns: transcript }) {
 
   /** where someone lives, in the order it was told: [{ place, sentence, order }] for the speaker (who = null) or a name */
@@ -42,11 +49,12 @@ export function makeMemory({ turns: transcript }) {
   }
 
   /** a thing the user described: "My name is Rosa", "I bought a car. It is red." -> the sentence(s) that say what `noun` is */
-  function described(parse, held, noun, { mine = false } = {}) {
+  function described(parse, held, noun, { mine = false, asked = [] } = {}) {
     const hits = [];
     for (let i = 0; i < parse.length; i++) {
       const p = parse[i]; if (!held(p.order)) continue;
-      const n = p.rows.find((r) => low(r) === noun && (r.upos === "NOUN" || r.upos === "PROPN")); if (!n) continue;
+      // the same noun AND every qualifier the question gave it: "my safe code" is not said by "my locker code", nor row 1 by row 2
+      const n = p.rows.find((r) => low(r) === noun && (r.upos === "NOUN" || r.upos === "PROPN") && asked.every((q2) => qualifiers(p.rows, r).includes(q2))); if (!n) continue;
       if (mine && !p.rows.some((r) => (first1(r) && (r.head === n.id || r.deprel === "nsubj")))) continue;
       // said in the same sentence: "the X is Y" / "my X is Y"
       const root = p.rows.find((r) => r.head === 0 && r.upos !== "PUNCT"), isSubject = String(n.deprel).startsWith("nsubj") && p.rows.some((r) => r.head === n.head && r.deprel === "cop");
@@ -125,7 +133,7 @@ export function makeMemory({ turns: transcript }) {
     if (wh && ["what", "which"].includes(low(wh)) && words.some((r) => r.deprel === "cop")) {
       const things = words.filter((r) => r.upos === "NOUN" && words.some((d) => d.head === r.id && (d.deprel === "det" && String(d.form).toLowerCase() === "the" || (d.deprel === "nmod:poss" && first1(d)))));
       const thing = things.at(-1); if (!thing) return null;
-      const mine = words.some((d) => d.head === thing.id && d.deprel === "nmod:poss" && first1(d)), hits = described(parse, held, low(thing), { mine });
+      const mine = words.some((d) => d.head === thing.id && d.deprel === "nmod:poss" && first1(d)), hits = described(parse, held, low(thing), { mine, asked: qualifiers(rows, thing) });
       if (!hits.length) return null;
       const h = hits.at(-1);
       return reply(`${h.value ? `${h.value[0].toUpperCase()}${h.value.slice(1)}. ` : ""}You told me ${h.sentences.map(quote).join(" and then ")}`, told(h.sentences.map((s) => ({ order: parse.find((p) => p.text === s)?.order ?? null, text: s }))));

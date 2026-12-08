@@ -607,7 +607,10 @@ function subtreeText(rows, id) {
 // PASSAGE EYE (RAG) inside the engine: rank the thread's sentences against the question, and answer from the
 // best passage's asked role. It attests ONLY if the passage (a) contains the question's ACTION (so it never
 // overrides an inference the text does not literally state, e.g. give=>have) and (b) scores above the field bar.
-async function passageAnswer(Q) {
+// GEOMETRY NOMINATES, THE READER'S MARKS ADMIT (2026-12-07). Nearness has no polarity: ranked by embedding, "Dario did not give Pavel the lantern" is the best passage for "who gave
+// Pavel the lantern?", and the eye answered "Dario" over the frames' own "not Dario". Under `polarity` the nominated clause must pass the two tests a frame passes: its negation is the
+// question's (clauseNegated) and it is asserted, not doubted, supposed or merely possible (unasserted).
+async function passageAnswer(Q, { polarity = false, neg = false } = {}) {
   const sents = String(S.text ?? "").split(/(?<=[.!?])\s+/).map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => x.length > 20);
   if (!sents.length || !Q.kriya) return null;
   let E; try { E = await import("../adapters/text/embed-personhood.js"); } catch { return null; }
@@ -628,6 +631,10 @@ async function passageAnswer(Q) {
   if (names.length && !names.some((n) => top.s.toLowerCase().includes(String(n).toLowerCase()))) return null;   // a passage that names the subject
   const rows = parser?.rowsOf?.(top.s) ?? [];
   const verb = rows.find((r) => String(r.lemma ?? "").toLowerCase() === Q.kriya); if (!verb) return null;   // the action must be IN the passage
+  if (polarity) {
+    const kids = new Map(); for (const r of rows) { if (!kids.has(r.head)) kids.set(r.head, []); kids.get(r.head).push(r); }
+    if (clauseNegated(verb.id, rows) !== !!neg || unasserted(verb, rows, kids)) return null;
+  }
   const role = (Q.gap ?? [])[0];
   const ids = (id) => { const sub = new Set([id]); let g = true; while (g) { g = false; for (const r of rows) if (sub.has(r.head) && !sub.has(r.id)) { sub.add(r.id); g = true; } } return sub; };
   const hasYear = (r) => { for (const id of ids(r.id)) { const x = rows.find((y) => y.id === id); if (x && x.upos === "NUM" && String(x.form).length === 4) return true; } return false; };
@@ -635,12 +642,13 @@ async function passageAnswer(Q) {
   const want = new Set([role, ...(Q.gap ?? []), "kāla", "adhikaraṇa"]);
   const roleRows = rows.filter((r) => r.head === verb.id && (want.has(r.panini) || r.deprel === "obl"));
   const roleRow = roleRows.find(hasYear) ?? roleRows.find((r) => want.has(r.panini)) ?? roleRows[0] ?? null;   // the DATE referent, not a stray clause
-  const text = (roleRow ? subtreeText(rows, roleRow.id) : top.s).replace(/\s+/g, " ").trim();
+  if (!roleRow) return null;   // nothing in the passage holds the asked role: a whole sentence is not a filler
+  const text = subtreeText(rows, roleRow.id).replace(/\s+/g, " ").trim();
   if (!text) return null;
   return { order: null, kriya: Q.kriya, via: "passage", passage: { score: top.score, nullMax: median, sentence: top.s }, sentence: top.s, roles: [], sameRole: 0, answer: [{ text, label: role ?? null, node: null, address: null }] };
 }
 
-async function answer(q, { upTo = null, limit = 12, polarity = false, neg = false, skip = null, verb = null } = {}) {
+async function answer(q, { upTo = null, limit = 12, polarity = false, neg = false, skip = null, verb = null, eye = true } = {}) {
   const t0 = performance.now();
   const Q = await readQuestion(q);
   if (verb) { Q.askedKriya = Q.kriya; Q.kriya = String(verb).toLowerCase(); Q.kriyaForm = null; }
@@ -735,8 +743,10 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
   out.answers = out.answers.slice(0, limit); out.partial = out.partial.slice(0, 6);
   // PASSAGE EYE: never worse than RAG. If articulation fills nothing, or the frame answer disagrees with the best
   // passage, the passage answer LEADS (and the disagreement is kept as dissent). Bounded by its own null above.
-  if (Q.kriya && S.text) {
-    const pa = await passageAnswer(Q);
+  // the eye answers with the asked role: a question with no role to fill (yes/no) gets nothing from it, and a caller looking for what the marks deny asks it not at all
+  if (eye && Q.kriya && S.text && Q.gap?.length) {
+    // where the frames found this very event and took it back or held it unasserted, nearness may not bring it back
+    const pa = polarity && (out.retracted.length || out.hedged.length) ? null : await passageAnswer(Q, { polarity, neg });
     if (pa) {
       const frameAns = out.answers[0]?.answer?.map((x) => x.text).join(" ") ?? null;
       const agree = !!frameAns && (frameAns.toLowerCase().includes(pa.answer[0].text.toLowerCase()) || pa.answer[0].text.toLowerCase().includes(frameAns.toLowerCase()));
