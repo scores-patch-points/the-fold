@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 const here = new URL(".", import.meta.url).pathname;
 const KINDS = [["phrase_remembered", "INS·Figure"], ["phrase_met", "INS·Figure"], ["slot_open", "DEF·Figure"], ["slot_fit", "EVA·Figure"]];
 export async function openPhraseMemory(dir) {
-  const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, "..", "..", "..", "pharos");
+  const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, "..", "..", "pharos");
   const P = await import(pathToFileURL(path.join(pharosHome, "lib", "pharos.mjs")).href);
   const h = P.open("fold-phrases", { dir, writer: "khora-chat" });
   for (const [name, cell] of KINDS) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } });

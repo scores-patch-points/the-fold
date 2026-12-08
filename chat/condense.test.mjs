@@ -3,7 +3,7 @@
 // page's own words, not lexical paraphrase (see condense.mjs). Needs the reader's priors; skips without them.
 import test from "node:test"; import assert from "node:assert/strict";
 let R = null, why = null, condense = null;
-try { const { rowsOfFor } = await import("../reading.js"); R = await rowsOfFor("eng"); ({ condense } = await import("./condense.mjs")); } catch (e) { why = String(e?.message ?? e).slice(0, 100); }
+try { const { rowsOfFor } = await import("../../Zenodotus/native/reading.js"); R = await rowsOfFor("eng"); ({ condense } = await import("./condense.mjs")); } catch (e) { why = String(e?.message ?? e).slice(0, 100); }
 const T = { skip: R ? false : `no reader here: ${why}` };
 const read = (t) => R.rowsOf(t) ?? [];
 const tell = (s, name = "Leo Tolstoy") => condense(read(s), { name, read });

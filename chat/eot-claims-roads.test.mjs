@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { claims } from "./eot-claims.mjs";
-import { karakaRows } from "../adapters/text/karaka-total.mjs";
+import { karakaRows } from "../../Zenodotus/native/adapters/text/karaka-total.mjs";
 
 const clausesOf = process.env.JANUS_HOME && process.env.PHAROS_LIB && process.env.FOLD_SUPPORT_AUX
   ? (await import(pathToFileURL(path.join(process.env.JANUS_HOME, "native", "organs", "clauses.mjs")).href)).clausesOf : null;

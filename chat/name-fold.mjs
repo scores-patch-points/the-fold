@@ -10,7 +10,7 @@
 import fs from "node:fs"; import path from "node:path"; import { execFile } from "node:child_process"; import { fileURLToPath } from "node:url";
 
 export const DIALS = Object.freeze({ reach: 300, search: 30, read: 24, listed: 3 });
-const HERE = path.dirname(fileURLToPath(import.meta.url)), LIBRARY = () => process.env.FOLD_LIBRARY || path.resolve(HERE, "..", "..");
+const HERE = path.dirname(fileURLToPath(import.meta.url)), LIBRARY = () => process.env.FOLD_LIBRARY || path.resolve(HERE, "..", "..", "Zenodotus");
 const low = (s) => String(s ?? "").toLowerCase(), cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const isRoman = (w) => !!w && [...w].every((c) => "IVXL".includes(c));
 const wordsOf = (t) => String(t ?? "").split(/[^\p{L}]+/u).filter(Boolean); // regex-ok: letters only

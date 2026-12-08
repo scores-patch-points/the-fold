@@ -17,10 +17,10 @@
 //
 // A word typed WITHOUT marks is looked up against the prior's forms with their marks folded away ("quien" meets "quién", "francais" meets "français", "anos" meets "años"): the writer may have left
 // the marks off, and the prior is the writer's own language's spelling. A word typed WITH marks is looked up exactly: "è" is not "e".
-import { priorJson } from "../the-fold/prior-source.mjs";
-import { availableStems, identifyLanguage } from "../the-fold/langid.mjs";
-import { MIN_WORDS, LATIN_MARGIN_FLOOR } from "../adapters/text/language-gate.mjs";
-import { givenNames } from "../adapters/text/recase.mjs";
+import { priorJson } from "../../Zenodotus/native/the-fold/prior-source.mjs";
+import { availableStems, identifyLanguage } from "../../Zenodotus/native/the-fold/langid.mjs";
+import { MIN_WORDS, LATIN_MARGIN_FLOOR } from "../../Zenodotus/native/adapters/text/language-gate.mjs";
+import { givenNames } from "../../Zenodotus/native/adapters/text/recase.mjs";
 
 /** a character with two cases is a letter of a cased script (a script no prior holds was refused before this) */
 const isLetter = (ch) => ch.toLowerCase() !== ch.toUpperCase();

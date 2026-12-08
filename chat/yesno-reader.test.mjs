@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 let ask = null, why = null;
 try {
-  const { rowsOfFor } = await import("../reading.js"), { referentsInOrder } = await import("../adapters/text/referents-in-order.mjs"), { yesNoReply } = await import("./yesno.mjs");
+  const { rowsOfFor } = await import("../../Zenodotus/native/reading.js"), { referentsInOrder } = await import("../../Zenodotus/native/adapters/text/referents-in-order.mjs"), { yesNoReply } = await import("./yesno.mjs");
   const parser = await rowsOfFor("eng"); if (!process.env.JANUS_HOME) throw new Error("JANUS_HOME unset");
   const rowsOf = (t) => parser.rowsOf(t);
   ask = async (sentences, question) => { const parse = sentences.map((text, order) => ({ order, offset: 0, text, rows: rowsOf(text) })); return yesNoReply(question, { parse, cast: referentsInOrder(parse, {}), rowsOf }); };

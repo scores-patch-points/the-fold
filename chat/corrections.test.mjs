@@ -22,7 +22,7 @@ test("a question or a negated clause is not a correction: “Is she Jordan?” a
   for (const m of ["Is she Jordan?", "She is not Jordan."]) assert.notEqual((await th.turn(m)).type, "correction", m);
   const none = await mk(); assert.notEqual((await none.turn("No, I meant Jordan.")).type, "correction", "nothing was chosen, so there is nothing to correct (the old reading of “no” stands)");
 });
-const HAVE = !!(await import("../adapters/text/gender-of-words.js").catch(() => null))?.readCorrections;   // the next thread reads the log through the given-name prior's own reader
+const HAVE = !!(await import("../../Zenodotus/native/adapters/text/gender-of-words.js").catch(() => null))?.readCorrections;   // the next thread reads the log through the given-name prior's own reader
 test("a correction is written to the log in the prior's shape and the next thread starts from it; the newest correction of a name wins", { skip: !mk ? T.skip : HAVE ? false : "the given-name prior (gender-of-words.js) is not in this checkout, so nothing is remembered across threads" }, async () => {
   const log = openLog(); const a = await mk({ log }); await say(a, "Casey met Jordan. She smiled.", "Who is she?", "Casey", "No, I meant Jordan.");
   const { readKinds } = await import("./record.mjs"), entry = readKinds(log, ["correction"]).map((e) => e.body).find((x) => x.key === "jordan");

@@ -2,9 +2,10 @@
   "name": "fold-chat",
   "private": true,
   "type": "module",
-  "description": "The Fold: the model-less chat surface. khora reads, janus reasons, pharos records; no language model.",
+  "description": "The Fold: the chat. The reader reads, janus reasons, pharos records, and a small local model words what they allow.",
   "scripts": {
     "serve": "node bin/fold.mjs",
+    "sync": "node bin/sync.mjs",
     "test": "node --test",
     "e2e": "node fold-e2e-falsify.mjs",
     "e2e:essay": "node fold-e2e-essay.mjs --mouth compose",

@@ -3,7 +3,7 @@
 //   env: FOLD_SECOND_EYE=1, FOLD_MOUTH (the local model), PENELOPE_HOME, JANUS_HOME, PHAROS_REPO
 import path from "node:path"; import { pathToFileURL } from "node:url";
 import { beings, claims as eotClaims } from "./eot-claims.mjs";
-import { makeGary } from "../organs/gary.js";
+import { makeGary } from "../../Zenodotus/native/organs/gary.js";
 
 // the doors a name can be handed to as it is; others take their own shapes and are only voted on, never swapped in
 const BY_NAME = new Set(["person", "wiki", "search"]);

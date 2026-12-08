@@ -33,7 +33,7 @@ test("a revision takes back, and an unanswered question stays open with its gap"
   assert.deepEqual(w.lastAsked(), { text: "Who is the president?" });
 });
 
-test("the projection rebuilt from the log is the one the conversation applied as it went", { skip: !fs.existsSync(process.env.PHAROS_HOME ?? new URL("../../../pharos", import.meta.url)) }, async () => {
+test("the projection rebuilt from the log is the one the conversation applied as it went", { skip: !fs.existsSync(process.env.PHAROS_HOME ?? new URL("../../pharos", import.meta.url)) }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "where-")); process.env.CHAT_PHAROS_DIR = dir; process.env.KHORA_NO_PHAROS_GATE = "1";
   const { makeThread } = await import("./thread.mjs"), { openLog, readKinds } = await import("./record.mjs");
   const log = openLog(), thread = await makeThread({ hl: "http://127.0.0.1:1", log });

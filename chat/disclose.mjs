@@ -11,11 +11,11 @@
 // NO source here and the screen says so. For a reply the fold could not give (`strict`), a single word counts only when it is a name or
 // a number: the rest of that sentence is the fold's own wording. A match says the word stands in the original, not that the original
 // was the cause of the word: the screen words it that way.
-import { rowsOfFor, readerFor } from "../reading.js";
-import { splitSentences } from "../adapters/text/spans.js";
-import { priorsFor, abbreviationsFor } from "../the-fold/read-core.mjs";
-import { classifyWord } from "../adapters/text/wordclass.js";
-import { PANINI_LABELS } from "../adapters/text/karaka-total.mjs";
+import { rowsOfFor, readerFor } from "../../Zenodotus/native/reading.js";
+import { splitSentences } from "../../Zenodotus/native/adapters/text/spans.js";
+import { priorsFor, abbreviationsFor } from "../../Zenodotus/native/the-fold/read-core.mjs";
+import { classifyWord } from "../../Zenodotus/native/adapters/text/wordclass.js";
+import { PANINI_LABELS } from "../../Zenodotus/native/adapters/text/karaka-total.mjs";
 
 export const LIMITS = Object.freeze({ body: 2000000, answer: 100000, source: 250000, sources: 24, sentences: 3000 });
 const GATE = 1500;      // the language is asked of a text's opening: asking it of a whole long text parses all of it once for nothing

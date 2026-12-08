@@ -18,9 +18,9 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { priorJson, priorsHome, PRIORS_HOME } from "../the-fold/prior-source.mjs";
-import { codecStatus, codecCache } from "../adapters/text/grammar-ud.js";
-import { availableStems } from "../the-fold/langid.mjs";
+import { priorJson, priorsHome, PRIORS_HOME } from "../../Zenodotus/native/the-fold/prior-source.mjs";
+import { codecStatus, codecCache } from "../../Zenodotus/native/adapters/text/grammar-ud.js";
+import { availableStems } from "../../Zenodotus/native/the-fold/langid.mjs";
 
 export const HUNT_SCHEMA = "CodecHunt@1", RECEIPT_SCHEMA = "UDCodecVendored@1";
 export const CODEC_TEST = Object.freeze({
@@ -189,7 +189,7 @@ export async function attuneCodec({ code, name } = {}, deps = {}) {
   const find = (dir) => { for (const base of dirs) { try { const f = fs.readdirSync(path.join(base, dir)).find((x) => x.endsWith("-ud-test.conllu")); if (f) return path.join(base, dir, f); } catch { /* not here */ } } return null; };
   const foreignFile = find(`UD_${Name}-PUD`), englishFile = find("UD_English-PUD");
   if (!foreignFile || !englishFile) return { gap: "no_parallel_source", why: `no parallel treebank (UD_${Name}-PUD beside UD_English-PUD) is on this machine; it is on github.com/UniversalDependencies, and fetching it waits for a yes` };
-  const A = deps.karaka ?? await import("./karaka-attune.mjs"), R = deps.reading ?? await import("../reading.js");
+  const A = deps.karaka ?? await import("./karaka-attune.mjs"), R = deps.reading ?? await import("../../Zenodotus/native/reading.js");
   const f = await R.rowsOfFor(code), e = await R.rowsOfFor("eng"); if (f.gap || !f.rowsOf) return { gap: "no_codec", why: String(f.gap) };
   const attune = A.learnAttune({ code, foreignFile, englishFile, foreignRowsOf: (t) => f.rowsOf(t), englishRowsOf: (t) => e.rowsOf(t) });
   return { ok: true, attune, file: A.saveAttune(attune, cache) };
@@ -199,7 +199,7 @@ export async function attuneCodec({ code, name } = {}, deps = {}) {
 const JOBS = new Map();
 export const jobOf = (code) => (JOBS.get(code) ? { ...JOBS.get(code), done: undefined } : null);
 export const jobs = () => [...JOBS.keys()].map(jobOf);
-const BUILDER = fileURLToPath(new URL("../scripts/train-ud-language.mjs", import.meta.url));
+const BUILDER = fileURLToPath(new URL("../../Zenodotus/native/scripts/train-ud-language.mjs", import.meta.url));
 const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 /** fishCodec(hunt, { consent, policy }) -> { started, job } | { gap }: runs the plan of a `ud` hunt: fetch (only with the user's yes, or where the policy is "licence" and the licence permits), train, attest, write the receipt. It returns at once; job.done resolves when the build ends. */
 export function fishCodec(hunt, { consent = false, policy = DEFAULT_FETCH_POLICY, deps = {} } = {}) {

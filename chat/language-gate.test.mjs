@@ -1,7 +1,7 @@
 // language-gate.test.mjs — the chat asks the real reader's language gate (reading.js readerFor, Parsing fixes) before it reads a message: a script no prior holds, or a language no codec reads, or a language it places that is
 // not English, is a typed gap and nothing goes into the thread; a message it cannot place by its words is read as the thread's declared English, and the trace says so. Skipped where readerFor is not in this checkout.
 import test from "node:test"; import assert from "node:assert/strict";
-const READING = await import("../reading.js").catch(() => null), HAVE = !!READING?.readerFor;
+const READING = await import("../../Zenodotus/native/reading.js").catch(() => null), HAVE = !!READING?.readerFor;
 let mk = null, why = null; try { const { makeThread } = await import("./thread.mjs"); mk = () => makeThread({ hl: "http://127.0.0.1:1", know: null, codeRouter: null, now: () => new Date("2026-11-24T06:30:00") }); } catch (e) { why = String(e?.message ?? e).slice(0, 100); }
 const T = { skip: !mk ? `no reader here: ${why}` : HAVE ? false : "readerFor is not in this checkout (Parsing fixes' commit is not on this branch)" };
 test("a message in a script no prior holds, or in a language no codec reads, is a typed gap and nothing is read into the thread", T, async () => {

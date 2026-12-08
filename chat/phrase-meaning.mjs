@@ -4,7 +4,7 @@
 // DECLARED, typed in, English only: the frame is "what" + a form of "be" + the next word, an owner or article written as "the".
 // Only the phrase is sent, never the sentence around it.
 import { phraseExamples, archiveExamples } from "./phrase-source.mjs";
-import { definitionOf } from "../adapters/text/wiktionary-definition.mjs";
+import { definitionOf } from "../../Zenodotus/native/adapters/text/wiktionary-definition.mjs";
 
 /** frameOf(rows) -> { phrase, word, about } | null */
 export function frameOf(rows) {

@@ -36,7 +36,7 @@ try {
 const th = make ? await make() : null;
 const T = { skip: th ? false : `not available here: ${why}` };
 // tests that need another session's organs (not committed with this file) skip when those organs are absent, instead of failing
-const organ = (f) => ({ skip: T.skip || (fs.existsSync(new URL(`../organs/${f}`, import.meta.url)) ? false : `native/organs/${f} is not in this checkout`) });
+const organ = (f) => ({ skip: T.skip || (fs.existsSync(new URL(`../../Zenodotus/native/organs/${f}`, import.meta.url)) ? false : `native/organs/${f} is not in this checkout`) });
 const TP = organ("puzzle-reader.js"), TH = organ("void-hunt.js");
 
 test("messages are answered one at a time, in the order they were sent", T, async () => {
@@ -369,7 +369,7 @@ test("mechanic 7, over-pairing closed: an answer is used only if it fits what wa
 });
 
 test("a prior that is missing is said, not silently skipped; when it is there the reply shows its source and how often that source was right", T, async () => {
-  const prior = (await import("../adapters/text/gender-of-words.js").catch(() => null))?.makeDefaultNameGenderPrior?.({}), have = !!prior && !prior.missing;
+  const prior = (await import("../../Zenodotus/native/adapters/text/gender-of-words.js").catch(() => null))?.makeDefaultNameGenderPrior?.({}), have = !!prior && !prior.missing;
   const mine = await make();
   assert.equal(mine.state().priors.nameGender.startsWith("loaded"), have);
   await mine.turn("did he arrive?"); const r = await mine.turn("Pierre");

@@ -4,7 +4,7 @@
 //   env: FOLD_MOUTH, FOLD_MOUTH_URL (default the local ollama), PENELOPE_HOME, JANUS_HOME, PHAROS_REPO, FOLD_SUPPORT_AUX, WORDNET_ZIP (for thoughts)
 import path from "node:path"; import { pathToFileURL } from "node:url";
 import { beings, claims as eotClaims, mostly } from "./eot-claims.mjs";
-import { makeGary } from "../organs/gary.js";
+import { makeGary } from "../../Zenodotus/native/organs/gary.js";
 import { manner } from "./manner.mjs";
 
 const MANNERS = new Map();

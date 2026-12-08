@@ -5,9 +5,9 @@
 // NOMINATIONS, declared: the thread's same-head edge ("a horse", later "the horse") is taken as one being. In text that is not part of the thread (a
 // question, a model's sentence), a noun with the head of exactly one told being, or a pronoun that stood for exactly one, is nominated as it.
 import { createHash } from "node:crypto";
-import { toEot } from "../kernel/eot-rich.js";
-import { invertedCondition, helperReadAsMain } from "../adapters/text/inverted-condition.js";
-import { mereologyBuilder, alignRows } from "../adapters/text/text-mereology.mjs";
+import { toEot } from "../../Zenodotus/native/kernel/eot-rich.js";
+import { invertedCondition, helperReadAsMain } from "../../Zenodotus/native/adapters/text/inverted-condition.js";
+import { mereologyBuilder, alignRows } from "../../Zenodotus/native/adapters/text/text-mereology.mjs";
 
 const low = (w) => String(w ?? "").toLowerCase();
 const sha = (x) => createHash("sha256").update(x).digest("hex").slice(0, 12);

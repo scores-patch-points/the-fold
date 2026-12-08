@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { SOURCES, DEFAULTS, install } from "./net-gate.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, "..", "..", "..", "pharos");
+const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, "..", "..", "pharos");
 const P = await import(pathToFileURL(path.join(pharosHome, "lib", "pharos.mjs")).href);
 const dir = process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo");
 const h = P.open("fold-privacy", { dir, writer: "khora-chat" });

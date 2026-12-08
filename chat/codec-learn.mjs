@@ -21,7 +21,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { associate } from "./karaka-attune.mjs";
 import { judgeCodec, CODEC_TEST } from "./codec-hunt.mjs";
-import { codecCache } from "../adapters/text/grammar-ud.js";
+import { codecCache } from "../../Zenodotus/native/adapters/text/grammar-ud.js";
 
 export const SCHEMA = "CodecLearn@1", SOURCE_SCHEMA = "CodecSources@1";
 export const DIALS = Object.freeze({

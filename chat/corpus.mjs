@@ -39,7 +39,7 @@ function passageAt(b, s, len) {
 /** a file's name said as a title: the folder it sits in, and its name without the number and the ending */
 const titleOf = (p) => { const parts = String(p).split("/"), file = parts.at(-1), stem = file.slice(0, file.lastIndexOf(".") > 0 ? file.lastIndexOf(".") : file.length); return `${stem.split("_").join(" ").split("-").join(" ")} (${parts.length > 2 ? parts.at(-2) : parts[0]})`; };
 
-export function makeCorpus({ stores = corpusPlaces().stores, root = corpusPlaces().root, rowsOf = null, pharosHome = process.env.PHAROS_HOME || path.resolve(HERE, "..", "..", "..", "pharos") } = {}) {
+export function makeCorpus({ stores = corpusPlaces().stores, root = corpusPlaces().root, rowsOf = null, pharosHome = process.env.PHAROS_HOME || path.resolve(HERE, "..", "..", "pharos") } = {}) {
   let built = null, building = null;
   async function build() {
     if (!fs.existsSync(stores) || !fs.existsSync(path.join(stores, "ingest-checkpoint.jsonl"))) return { on: false, why: `no ingested corpus at ${stores} (set CORPUS_STORES and CORPUS_ROOT)` };

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// The Fold: the model-less chat surface. It owns the screen (surface/) and the wiring; the pins in fold.json do the work, in place.
+// The Fold: the chat. It owns the engine (chat/), the screen (surface/) and the wiring; the pins in fold.json are what the engine stands on.
 //   node bin/fold.mjs            -> http://127.0.0.1:8814/
 //   PORT (or FOLD_PORT)          the port
 //   FOLD_PINS_FROM=<dir>         resolve the pins beside another checkout of The Fold (e.g. ~/nexus/the-fold) instead of beside this one
 //   CHAT_PHAROS_DIR=<dir>        the log (default: the engine's own, ~/.pharos/fold-demo)
 //   FOLD_SEAL=1                  keep that folder encrypted at rest (PHAROS_KEY_CMD may name a system keystore; else a key file under your configuration folder)
-// The engine (khora native/chat/server.mjs) runs in this process on a private loopback port; this server hands it only /api/*.
+// The engine (chat/server.mjs, in this repository) runs in this process on a private loopback port; this server hands it only /api/*.
+// How the chat behaves is said in chat/settings.mjs, the same for every program that starts it.
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -30,8 +31,8 @@ process.env.JANUS_HOME ||= at.janus;
 process.env.PHAROS_HOME ||= at.pharos;
 process.env.PENELOPE_HOME ||= at.penelope;
 process.env.MATHJS_DIR ||= at.mathjs;
-// NO MODEL, of any kind: the engine can call a local embedding service (for a near verb or a near passage). The Fold points it nowhere, so those steps are a typed gap in the trace.
-// FOLD_EMBEDDER=<url> turns an embedding service on, deliberately.
+// NO EMBEDDING SERVICE unless asked: the engine can call one (for a near verb or a near passage). The Fold points it nowhere, so those steps are a typed gap in the trace.
+// FOLD_EMBEDDER=<url> turns an embedding service on, deliberately. The local model that words replies is a separate thing: FOLD_MOUTH (chat/settings.mjs).
 process.env.OLLAMA_URL = process.env.FOLD_EMBEDDER || "http://127.0.0.1:1";
 
 // FOLD_SEAL: the log folder is kept encrypted at rest (pharos lib/disk.mjs), sealed before anything writes to it; if it cannot be, the chat does not start
@@ -44,7 +45,10 @@ const PORT = Number(process.env.FOLD_PORT || process.env.PORT || 8814);
 const freePort = () => new Promise((ok, no) => { const s = net.createServer(); s.once("error", no); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const ENGINE = await freePort();
 process.env.PORT = String(ENGINE);
-await import(pathToFileURL(path.join(at.khora, "native", "chat", "server.mjs")).href);
+// FOLD_PINS_FROM names another checkout of The Fold: its engine runs, with its own siblings, never this one's engine on that one's pins
+const engine = path.join(base, "chat", "server.mjs");
+if (!fs.existsSync(engine)) { console.error(`the-fold: ${base} has no chat engine (chat/server.mjs): update that checkout`); process.exit(1); }
+await import(pathToFileURL(engine).href);
 
 const say = (res, code, text) => { res.writeHead(code, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }); res.end(text); };
 
@@ -79,4 +83,4 @@ http.createServer((req, res) => {
   const url = String(req.url), q = url.indexOf("?"), route = q < 0 ? url : url.slice(0, q);
   if (API.has(route)) return proxy(req, res, url);
   return serveFile(req, res, url);
-}).listen(PORT, "127.0.0.1", () => console.log(`the-fold: http://127.0.0.1:${PORT}/ (engine ${at.khora}, no model)`));
+}).listen(PORT, "127.0.0.1", () => console.log(`the-fold: http://127.0.0.1:${PORT}/ (chat ${path.dirname(engine)}, model ${process.env.FOLD_MOUTH || "none"})`));
