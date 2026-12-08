@@ -9,6 +9,7 @@ import path from "node:path"; import { pathToFileURL } from "node:url";
 import { beings, claims as eotClaims } from "./eot-claims.mjs";
 import { bindFromChain } from "./chain-who.mjs";
 import { makeGary } from "../../Zenodotus/native/organs/gary.js";
+import { modelName } from "./models.mjs";
 
 const low = (w) => String(w ?? "").toLowerCase();
 /** storyAsk(rows) -> the row the story is to be about, or null */
@@ -64,7 +65,7 @@ export async function storyReply(message, { parse, cast, refForms, rowsOf, dir }
   let sources = [...new Set(mine.map((c) => c.sentence))];
   if (sources.join(" ").length > 400) sources = mine.slice(-12).map((c) => `${Object.values(c.says ?? {}).join(", ")}: ${c.deny ? "not " : ""}${c.pred}`);
   const before = L.P.fold(L.h, {}).entries.filter((e) => e.kind === "story_offered").length;   // asked again, other tries are drawn
-  const r = await L.S.tell({ from: before, slots, sources, told, toldWords, read: readNew, opposite, model: process.env.FOLD_MOUTH ? local(process.env.FOLD_MOUTH) : null, gary: makeGary({}), P: L.P, h: L.h });
+  const r = await L.S.tell({ from: before, slots, sources, told, toldWords, read: readNew, opposite, model: modelName() ? local(modelName()) : null, gary: makeGary({}), P: L.P, h: L.h });
   // the invented sentences are kept with who they are about, as addresses
   if (!r.kept.length) return answer(`I couldn't make up a story about the ${heroWord} that holds together with what you told me. What I'd need: ${r.empty.map((s) => s.empty).join("; ")}.`, { gap: "no_slot_filled", hero });
   // the "why" sentence tends to repeat what was told before its "because": only the new part is told
