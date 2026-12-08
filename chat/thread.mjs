@@ -808,7 +808,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (askedDate) {
       trace.push({ step: "time", giver: "the calendar (Date)" });
       const full = askedDate.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
-      return done({ type: "time", handled: true, text: timeWord === "day" ? `${askedDate.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}: ${full}.` : `${full}.`, cites: [given("the calendar", { quote: full })] });
+      return done({ type: "time", handled: true, text: `${full}.`, cites: [given("the calendar", { quote: full })] });
     }
     // the clock answers a question about NOW only: nothing else in it is named ("what day is the meeting?" is about the meeting)
     if (timeWord && qRows.every((r) => !["NOUN", "PROPN", "NUM"].includes(r.upos) || CLOCK_NOUNS.has(lemma(r))) && qRows.some((r) => ["it", "today", "now", "the"].includes(lemma(r)))) {
@@ -1655,7 +1655,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (to?.say) return reply({ type: "self", from: "my own description", text: await worded(to.say === "reach" ? reachText() : selfText()) });
     if (to?.talk) {
       const t = await modelTalk({ message: text, shape: to.talk, history: talkLog.slice(-4), told: [], rowsOf: (x) => p.rowsOf(x) ?? [], split: (x) => splitSentences(x).map((c) => c.text), language: name });
-      if (t.ok) return reply({ type: to.talk === "told" ? "read" : "talk", text: t.text, voice: "model", model: t.model, mark: await worded(markOf(to.talk, t.model)), facts: fold?.facts ?? [], referents: [], sentences: fold?.sentences ?? 0 });
+      if (t.ok) return reply({ type: to.talk === "told" ? "read" : "talk", text: t.text, voice: "model", model: t.model, mark: await worded(markOf(to.talk, `“${t.model}”`)), facts: fold?.facts ?? [], referents: [], sentences: fold?.sentences ?? 0 });
     }
     if (!answered && asksIn(text, lang) && know && en.some((r) => ["who", "whom", "what", "when", "where", "why", "how", "which"].includes(word(r)))) {
       const w = await sourceAnswer(text, { rows: theirs, getJson: getJson ?? fetchJson, split: (x) => splitSentences(x).map((c) => c.text), wiki: code });
