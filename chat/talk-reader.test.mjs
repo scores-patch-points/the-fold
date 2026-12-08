@@ -32,5 +32,5 @@ test("refused: a fact with a name or figure nobody gave, or a claim about the pe
   assert.ok(check("Tamsin hates early mornings.", "my friend Tamsin moved", ["tamsin"]));
 });
 test("allowed: warmth, suggestions, questions", T, () => {
-  for (const s of ["I'm sorry to hear that.", "That sounds exhausting.", "I can help you word it.", "Try a short walk before bed.", "You might ask them what upset them.", "What happened today?", "I'm here if you want to talk."]) assert.equal(check(s), null, s);
+  for (const s of ["I don't have days of my own.", "I am not a person.", "I never sleep, but you should.", "I'm sorry to hear that.", "That sounds exhausting.", "I can help you word it.", "Try a short walk before bed.", "You might ask them what upset them.", "What happened today?", "I'm here if you want to talk."]) assert.equal(check(s), null, s);
 });

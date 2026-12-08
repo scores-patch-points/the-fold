@@ -95,10 +95,13 @@ export function refusal(rows, { said, names = new Set(), shape }) {
   // a life of its own
   for (const s of words.filter((r) => first(r) && String(r.deprel).startsWith("nsubj"))) {
     const v = at(s.head); if (!v || modal(v)) continue;
+    // a denial claims no life: "I don't have days", "I am not a person"
+    if (kids(v).some((r) => feats(r).includes("Polarity=Neg") || ["not", "n't", "never"].includes(low(r)))) continue;
     if (v.upos === "VERB") { if (!SELF_STANCE.has(low(v)) || feats(v).includes("Tense=Past")) return "a life or experience of its own"; }
     else if (!SELF_IS.has(low(v))) return "something about itself it cannot be";
   }
-  if (words.some((r) => r.deprel === "nmod:poss" && first(r))) { const o = at(words.find((r) => r.deprel === "nmod:poss" && first(r)).head); if (o && !["question", "suggestion", "advice", "tip", "guess", "idea", "best", "condolence", "sympathy", "apology"].includes(low(o))) return "something of its own it cannot have"; }
+  const denial = words.some((r) => feats(r).includes("Polarity=Neg") || ["not", "n't", "never", "no"].includes(low(r)));
+  if (!denial && words.some((r) => r.deprel === "nmod:poss" && first(r))) { const o = at(words.find((r) => r.deprel === "nmod:poss" && first(r)).head); if (o && !["question", "suggestion", "advice", "tip", "guess", "idea", "best", "condolence", "sympathy", "apology"].includes(low(o))) return "something of its own it cannot have"; }
   if (question) return null;
   const root = words.find((r) => r.head === 0) ?? words[0];
   const hedged = modal(root) || words.some((r) => ["if", "maybe", "perhaps", "might", "may", "seem", "sound", "probably", "likely"].includes(low(r)));
