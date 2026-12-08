@@ -101,6 +101,10 @@ export function claims(clausesOf, who, { rows, text, order = null }) {
     const added = framed.filter((p) => !has(direct, p)).map((p) => ({ ...p, contested: rowAt.get(p.id)?.karakaContested }));
     const taking = [...direct.filter((p) => !stoodFor.includes(p)), ...added].map((p) => ({ ...p, node: everyNode.get(rec.surface.keyOfId[p.id]) })).filter((p) => p.node);
     const participants = taking.map((p) => ({ role: p.role, ref: held(p.node), says: said(p.node), at: holograph.at(p.id), ...(p.contested ? { contested: [...p.contested] } : {}) }));
+    // A CLAUSE HAS ONE DIRECT OBJECT. Where the parser gave it two ("lent Theo the tent" read with both as objects), the one that is a name is who it went to.
+    const patients = taking.map((p, i) => ({ p, i })).filter(({ p }) => p.role === "karman" && baseRel(rowAt.get(p.id)) === "obj");
+    const recipient = patients.length === 2 && patients.filter(({ p }) => rowAt.get(p.id)?.upos === "PROPN").length === 1 ? patients.find(({ p }) => rowAt.get(p.id)?.upos === "PROPN") : null;
+    if (recipient) participants[recipient.i] = { ...participants[recipient.i], role: "sampradāna" };
     // `roles` and `says` keep one address a role: filled from the tree where the clause itself had none, or had only the relative word
     const filled = [...new Set(added.map((p) => p.role))].filter((role) => !core.some((a) => a.panini === role && !stoodFor.some((s) => s.role === role && s.id === idOf.get(a.to))));
     const fill = (of) => Object.fromEntries(filled.map((role) => { const p = taking.find((q) => q.role === role); return [role, of(p.node)]; }));

@@ -6,6 +6,7 @@ import path from "node:path"; import { pathToFileURL } from "node:url";
 import { beings, claims as eotClaims, mostly } from "./eot-claims.mjs";
 import { makeGary } from "../../Zenodotus/native/organs/gary.js";
 import { manner } from "./manner.mjs";
+import { modelName } from "./models.mjs";
 
 const MANNERS = new Map();
 const embed = async (texts) => { const r = await fetch(`${process.env.FOLD_MOUTH_URL ?? "http://127.0.0.1:11434"}/api/embed`, { method: "POST", signal: AbortSignal.timeout(60000), body: JSON.stringify({ model: process.env.FOLD_EYE_EMBED ?? "nomic-embed-text", input: texts, keep_alive: "30m" }) }); return (await r.json()).embeddings; };
@@ -23,10 +24,12 @@ const CONTENT = new Set(["NOUN", "PROPN", "VERB", "ADJ", "ADV", "NUM"]);
 
 /** voice(r, question, { parse, cast, refForms, rowsOf, dir }) -> the reply, worded by the model only where the gate passed */
 export async function voice(r, question, { parse, cast, refForms, rowsOf, dir, persona = null, onPart = null }) {
-  const name = process.env.FOLD_MOUTH; if (!name || !r) return r;
+  const name = modelName(); if (!name || !r) return r;
   const yes = r.type === "answer" && r.text?.startsWith("Yes: you told me"), no = r.type === "answer" && r.text?.startsWith("No: you told me"), unsaid = r.handled === false && String(question).trim().endsWith("?");
   const heard = r.type === "read" || r.text === "Noted." || r.text === "Okay.";   // being told something: no more "Noted." if the model can say it better and pass
   if (!yes && !no && !unsaid && !heard) return r;
+  // a reply that shows what was told is not reworded: "I don't know, but ..." in front of the answer was the model's, and wrong
+  if (r.gap === "in_ground") return r;
   try {
     LOADED ??= load(dir); const { M, E, C, W, P, h } = await LOADED;
     // the part of a chosen persona's prompt that bears on this moment, and nothing else of it
