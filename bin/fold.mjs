@@ -16,7 +16,7 @@ import { resolveSegments, hostAllowed, MIME } from "../server.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SURFACE = path.join(ROOT, "surface"), BRAND = path.join(ROOT, "brand");
-const API = new Set(["/api/chat", "/api/new", "/api/state", "/api/doors", "/api/disclose", "/api/personas", "/api/persona", "/api/privacy", "/api/translate"]);
+const API = new Set(["/api/chat", "/api/new", "/api/state", "/api/doors", "/api/disclose", "/api/personas", "/api/persona", "/api/privacy", "/api/translate", "/api/models"]);
 
 const pins = JSON.parse(fs.readFileSync(path.join(ROOT, "fold.json"), "utf8"));
 const base = process.env.FOLD_PINS_FROM ? path.resolve(process.env.FOLD_PINS_FROM) : ROOT;

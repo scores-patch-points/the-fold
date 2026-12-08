@@ -51,6 +51,8 @@ function message(m, i = 0, chat = null) {
     const into = r.spanLanguage && r.spanLanguage !== mine ? { code: mine, name: r.languageName ?? "English" } : was !== mine ? { code: was, name: before?.languageName ?? "English" } : null;
     if (into) body.append(translator(r, into));
   }
+  // whose words these are, when they are the model's own: said under the reply, every time
+  if (r.mark && !r.error) { const note = el("div", "model-mark", r.mark); note.setAttribute("role", "note"); body.append(note); }
   if (r.taken) body.append(el("div", "taken", r.taken));
   // a persona that was chosen and not applied is said, never passed over
   if (asked?.as && !on && !r.error) body.append(el("div", "taken", `You asked as ${titleOf(asked.as)}, but the running engine did not apply it. Restart The Fold.`));
@@ -106,9 +108,24 @@ async function newChat() {
   live = null; shown = null; draw(); closeNav(); $("input").focus();
 }
 
+// ---- which model on this computer words the replies. Only what the engine lists as installed is offered; the choice is kept for next time.
+const MODEL = "fold:model";
+async function fillModels() {
+  const box = $("model");
+  try {
+    const s = await (await fetch("/api/models")).json(), names = (s.models ?? []).map((m) => m.name);
+    let kept = null; try { kept = localStorage.getItem(MODEL); } catch { /* this visit only */ }
+    box.replaceChildren(...(s.models ?? []).map((m) => { const o = el("option", "", m.name); o.value = m.name; if (m.size) o.title = `${m.size} parameters`; return o; }));
+    const pick = names.includes(kept) ? kept : s.default;
+    if (names.includes(pick)) box.value = pick;
+    box.hidden = !names.length;
+  } catch { box.hidden = true; }
+}
+$("model").onchange = () => { try { localStorage.setItem(MODEL, $("model").value); } catch { /* this visit only */ } $("input").focus(); };
+
 /** the engine streams what it is doing, then each sentence as it passes its check, then the whole reply */
 async function ask(text, persona, onStatus, onPart, attached = false) {
-  const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json", accept: "application/x-ndjson" }, body: JSON.stringify({ message: text, persona, ...(attached ? { attached: true } : {}) }) });
+  const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json", accept: "application/x-ndjson" }, body: JSON.stringify({ message: text, persona, ...($("model").value ? { model: $("model").value } : {}), ...(attached ? { attached: true } : {}) }) });
   if (!(res.headers.get("content-type") ?? "").includes("ndjson")) return res.json();
   const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "", reply = null;
   for (;;) {
@@ -194,4 +211,5 @@ $("chatSearch").addEventListener("input", drawList);
 $("railTheme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("fold-chat:theme", t); } catch { /* this visit only */ } };
 
 await state();
+fillModels();
 live = chats.find((c) => c.thread === engineId) ?? null; shown = live; draw(); $("input").focus();

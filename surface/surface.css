@@ -5,6 +5,8 @@
 .answer.gap { color: var(--ink2); }
 .working { color: var(--mut); font-size: var(--fs-sm); }
 .taken { margin-top: 4px; color: var(--mut); font-size: var(--fs-sm); font-style: italic; }
+/* a reply in the model's own words carries a bar and a line saying so */
+.model-mark { margin-top: 6px; padding: 1px 0 1px 8px; border-left: 3px solid var(--accent); color: var(--mut); font-size: var(--fs-sm); }
 .prov h4 { margin: 8px 0 2px; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--mut); }
 .prov div { margin: 2px 0; overflow-wrap: anywhere; }
 .prov code { font-family: var(--mono); font-size: .95em; }
@@ -118,9 +120,6 @@ button.dx-w:hover { background: var(--side2); }
   .dx-inner { padding-left: 8px; margin-left: 2px; }
   .dx-body { padding: 2px 12px 14px; }
 }
-.dx-gloss { border-collapse: collapse; font-size: var(--fs-sm); margin: 4px 0; }
-.dx-gloss th, .dx-gloss td { text-align: left; padding: 3px 20px 3px 0; border-bottom: 1px solid var(--line); }
-.dx-gloss th { color: var(--mut); font-size: var(--fs-xs); }
 
 /* ---------------- a persona is chosen on a message: in the composer for the next one, on a reply to ask again (personas.js) ---------------- */
 .persona-for, .persona-again { min-width: 0; max-width: 46%; min-height: 32px; border-radius: var(--r-md); font: var(--fs-sm) var(--sans); background: var(--bg); color: var(--mut); }
