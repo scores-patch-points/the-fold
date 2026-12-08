@@ -120,3 +120,10 @@ fast: 25 files · 50 affected test files, 614 tests, 0 fail beyond the known TOD
 | Dijkstra | case folding | fold-chat-cut.js:17 | noted | case variants of a known abbreviation, inside the English scope above |
 | Kondo | removed | fold-chat-ground.js, fold-chat-junk.js (ABBREV), five local SENT regexes | noted | typed abbreviation lists and local splitters removed by design (no typed list); in git history at 4a900d3 |
 clean: Holmes, Pearl, Alexander (vendored khora prose; the union of abbreviation sources is not a corroboration claim); vendor-self-check byte-identical; judge battery --strict-todo 95 pass / 8 known-break / 0 fail; pronoun ratchet 95/95; fold-chat-cube 12/12; the chat page loads with no console errors
+
+## 2026-12-08 — a later statement that goes against an earlier one is said; dictionary as second giver for the language check (chat/contradictions)
+fast: 5 files · law: ok · tests run one file at a time and compared with main by name: no new failure
+| lens | citation | file:line | verdict | one line |
+|---|---|---|---|---|
+| Feynman | swallowed/skip | chat/thread.mjs:401 | noted | `skip` is the speaker's withdrawn sentences, which are never quoted back; when several earlier sentences are gone against, the latest one is said |
+| Dijkstra | case folding | chat/thread.mjs:235 | noted | WordNet lemmas are lower case; English only, said in english-words.mjs's header |
