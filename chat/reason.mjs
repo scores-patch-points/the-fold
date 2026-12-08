@@ -112,6 +112,18 @@ function placed(rows, claims) {
   return answer(null, [last.sentence], "last_place", `The last you told me: “${last.sentence}”`);
 }
 
+// ---- A NAME SAID BESIDE A NOUN: "my sister Kim" answers "what is my sister's name?"
+function nameSaid(rows, told) {
+  const asked = rows.find((r) => wordOf(r) === "name" && r.upos === "NOUN"); if (!asked || !rows.some((r) => wordOf(r) === "what")) return null;
+  const owner = rows.find((r) => r.head === asked.id && String(r.deprel).startsWith("nmod") && (r.upos === "NOUN")); if (!owner) return null;
+  const found = [];
+  for (const p of told) for (const n of p.rows.filter((r) => wordOf(r) === wordOf(owner))) {
+    const given = p.rows.find((r) => r.upos === "PROPN" && ((r.head === n.id && ["appos", "flat", "compound"].includes(r.deprel)) || (r.id === n.head && ["nmod", "appos", "compound"].includes(n.deprel))));
+    if (given) found.push([given.form, p.text]);
+  }
+  return found.length && new Set(found.map((f) => f[0])).size === 1 ? answer(found.at(-1)[0], [found.at(-1)[1]], "name_said") : null;
+}
+
 // ---- FAMILY, by janus's own rules
 /** kin facts the told sentences state, in janus's shape: "X is Y's mother", "Y has a daughter named X", "Y's son X" */
 export function kinFactsFrom(told, rules) {
@@ -153,7 +165,7 @@ export async function reasonReply(message, { told, cast, rowsOf, janus = null, t
   const rows = rowsOf(text) ?? []; if (!rows.length) return null;
   const cache = new Map();
   const opposite = (pos, a, b) => { if (!ties) return false; const k = `${pos}|${a}|${b}`; if (!cache.has(k)) { try { cache.set(k, ties([[pos, a, b]])[k]?.r === "opposite"); } catch { cache.set(k, false); } } return cache.get(k); };
-  const quick = compare(rows, told, opposite) ?? family(rows, told, janus);
+  const quick = compare(rows, told, opposite) ?? nameSaid(rows, told) ?? family(rows, told, janus);
   if (quick) return { ...quick, question: text };
   const claims = await clausesFor(told, cast, { thread: told });
   // which of these verbs are, by WordNet, one of the listed ones: asked in one go
