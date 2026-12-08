@@ -35,6 +35,7 @@ import * as OUT from "./outcomes.mjs";   // what the person does after an answer
 import { theoryOf } from "./discourse.mjs";   // the chat's theory of the conversation, read off the ledger below (the Discourse panel)
 import { rowsOfFor } from "../reading.js";
 import { recordAct } from "../the-fold/pharos-gate.mjs";
+import { translate, languageName } from "./translate.mjs";
 import * as READING from "../reading.js";   // readerFor (the language gate and the recaser: Parsing fixes) is optional here: a namespace import does not fail where it is not there yet
 import { splitSentences } from "../adapters/text/spans.js";
 import { priorsFor, abbreviationsFor } from "../the-fold/read-core.mjs";
@@ -504,8 +505,11 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         const anchors = (v.anchors ?? []).flatMap((x) => x.tokens ?? []).map((w) => String(w).toLowerCase()), others = qRows.filter((x) => ["NOUN", "PROPN", "VERB"].includes(x.upos)).map((x) => String(x.form).toLowerCase()).filter((w) => w.length > 3 && !anchors.includes(w));
         const wanted = others.length ? others : anchors, began = Date.now(); let readSoFar = 0;
         const bearing = (list) => list.filter((t) => { const low_ = t.toLowerCase(); return wanted.some((w) => low_.includes(w)); }).slice(0, 80);
+        const gate = process.env.FOLD_NET ? await import("./privacy.mjs") : null, heldBefore = gate?.heldBack() ?? 0;   // FOLD_NET is set once the privacy door is loaded
         const h = await huntOrgan.huntVoid(v, { sources: [src], budgetMs: 60000, read: (x) => (readSoFar++ < 80 && Date.now() - began < 45000 ? parser.rowsOf(x) ?? [] : []), split: (x) => bearing(splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text)) });
         const cite = (list) => { const seen = new Set(); return (list ?? []).map((e) => ({ label: "Wikipedia", id: e.section ? `${e.title} · ${e.section}` : e.title, url: e.url ?? null })).filter((c) => !seen.has(c.id) && seen.add(c.id)); };
+        // NOTHING WAS READ: never "I read it and found nothing" (found 2026-12-07 with lookups set to local only; the log said sent:false while the reply said it had read Wikipedia)
+        if (!h.unique && (gate?.heldBack() ?? 0) > heldBefore) return { ok: false, gap: "held_back_by_privacy", text: "I didn't look it up: this is set to local only, so nothing was read.", cites: [], data: { hunt: h } };
         const sure = settled(h);   // a careful reader checks that nobody else has more behind them before he says it
         if (h.unique && !sure.ok) return { ok: false, gap: "several_fill_the_void", text: sure.text, cites: cite((h.candidates ?? []).flatMap((c) => c.evidence ?? [])), data: { hunt: h, rivals: sure.rivals } };
         // "who" asks for a person: a name the giver knows as something else ("Germany" for "Who discovered penicillin?") is said as what was found, never as the answer
@@ -1007,6 +1011,9 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         const w = await callDoor(dn, topic); if (w.ok) { lookedOk = true; looked.push(w.text.slice(0, -1)); a = await tool("recall", { question: q, after: dn }, () => engine.answer(q, { polarity: true, neg: qNeg, skip: withdrawn })); break; } looked.push(w.text); }
     }
     trace.push({ step: "relational", read: a.read ?? null, answers: a.answers?.length ?? 0 });
+    // WHAT WAS REPORTED WAS TOLD: "the clerk emailed that it is set for May 12" answers "when" with the date, said as a report. Never "you haven't told me" (found 2026-12-07).
+    const report = !a.answers?.length ? [...(a.hedged ?? [])].reverse().find((x) => x.how === "reported" && x.filler && !!x.neg === !!qNeg) : null;
+    if (report) return done({ type: "answer", handled: true, text: `${report.filler[0].toUpperCase()}${report.filler.slice(1)}, as reported. You told me: ${quote(report.sentence)}`, cites: [{ label: "what you told me" }], evidence: [{ order: report.order, text: report.sentence }] });
     if (!a.answers?.length && a.hedged?.length) { const h = a.hedged.slice(-2); return done({ type: "relational", handled: false, gap: "not_asserted", text: `You haven't told me that it happened. What you told me is ${h.map((x) => quote(x.sentence)).join(" and ")}`, evidence: h.map((x) => ({ order: x.order, text: x.sentence })) }); }
     if (a.answers?.length) {
       const top = a.answers[0];
@@ -1497,8 +1504,92 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     const top = [...seen].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w]) => w), n = parse.length - from;
     return { ...r, type: "read", handled: true, text: `I read it: ${n} ${n === 1 ? "sentence" : "sentences"}.${top.length ? ` The names that come up most are ${top.join(", ")}.` : ""} What would you like to know about it?` };
   };
+  // THE LANGUAGE IS DECIDED ONCE, AT THE DOOR (the owner, 2026-12-07: "get all these readers in here", "we should reply in the language the
+  // system thinks the user is talking in"). `talk` is the language of the last message the gate could place; a message it cannot place (a name,
+  // a number, "ok") keeps it. Anything not English goes to that language's own reader and fold, a typed text and an attached one alike (an
+  // attachment used to skip the gate and was read as English: found 2026-12-07, Arabic attached, then "Nothing has been read in arb yet").
+  let talk = "eng";
+  const placed = async (t) => {
+    if (!READING.placeLanguage || t.startsWith("/")) return null;
+    try {
+      const g = await READING.placeLanguage(t.slice(0, 600), { thread: talk });
+      if (g?.language) return g.language;
+      // THE SAME WORDS ASKED OF THE OTHER LANGUAGES' PRIORS (language-place.mjs). It used to name the language and refuse to read ("Marie a payé le loyer"); for a person who switches
+      // mid-conversation that is a refusal of what they just said, so one language holding every word is taken. Several candidates are not: the chat still asks.
+      const p = langPlace && (await identifierWorks()) ? langPlace.placeByPriors(langPlace.readableWords(parser.rowsOf(t) ?? []), t, { declared: "eng", declaredKnows: (w) => wordKnown({ form: w }) }) : null;
+      return p?.language ?? null;
+    } catch { return null; }
+  };
+  const langThreadFor = (lang) => langThreads.get(lang) ?? langThreads.set(lang, makeLangThread({ lang, hl })).get(lang);
+  // question marks, by the scripts that write them (punctuation, not words)
+  const asksIn = (t, lang) => ["?", "？", "؟", "፧", "﹖", "︖", "⸮"].some((m) => t.endsWith(m)) || t.includes("՞") || ((lang === "ell" || lang === "grc") && (t.endsWith(";") || t.endsWith("\u037e")));
+  // ONE CONVERSATION, SEVERAL LANGUAGES (the owner, 2026-12-07: "remember we can swap languages mid stream"). What was said in one language
+  // stays answerable after a switch. When the language being asked in cannot answer, the question is worded in each other language that holds
+  // something (the small model words it, which only decides where to LOOK); the answer is that fold's own, in the words it was told in, and
+  // says which language those are so the page can offer to translate them.
+  const holding = async (except) => {
+    const out = [];
+    if (except !== "eng" && parse.some((p) => !givenAt.has(p.order) || givenAt.get(p.order) === "your file")) out.push("eng");
+    for (const [l, p] of langThreads) if (l !== except) { const lt = await p; if (!lt.gap && lt.state().sentences > 0) out.push(l); }
+    return out;
+  };
+  const askElsewhere = async (question, except, { orGap = false } = {}) => {
+    let unanswered = null;
+    for (const other of await holding(except)) {
+      const q = await translate(question, other); if (!q.ok) continue;
+      const asked = asksIn(q.text, other) ? q.text : `${q.text}?`;
+      const r = other === "eng" ? await turnCompared(asked, { _inner: true }) : await (await langThreadFor(other)).ask(asked);
+      if (r && r.handled !== false && !r.gap && r.type !== "read" && r.text) return { ...r, cites: r.cites ?? (r.evidence ?? []).map((e) => ({ label: "what you told me", quote: e.sentence })), spanLanguage: other, askedAs: asked };
+      if (other === "eng" && r?.text) unanswered = { ...r, spanLanguage: "eng", askedAs: asked };
+    }
+    return orGap ? unanswered : null;
+  };
+  const inOtherLanguage = async (text, lang, { attached, mouth = false }) => {
+    const lt = await langThreadFor(lang), name = languageName(lang), step = { step: "language", language: lang, gap: lt.gap ? "no_codec" : null };
+    let r = null;
+    // a question: this language's own fold first, then what was said in another (a language with no reader can still ask about those)
+    if (!attached && asksIn(text, lang)) {
+      if (!lt.gap) r = await lt.ask(text);
+      const empty = lt.gap || !(lt.state().sentences > 0);
+      if (!r?.handled) r = (await askElsewhere(text, lang, { orGap: empty })) ?? r;
+    } else if (!lt.gap) {
+      const s = await lt.say(text), n = s?.sentences ?? 0;
+      r = { type: "read", handled: true, sentences: n, facts: [], referents: [], text: attached ? `I read it: ${n} ${n === 1 ? "sentence" : "sentences"}. What would you like to know about it?` : n ? "Noted." : "Noted, though I found nothing in it to hold." };
+    }
+    r ??= { type: "unread", handled: false, gap: "no_codec", text: `That looks like ${name}, but I have no reader for it, so I haven't read it.` };
+    let shown = { question: text, tools: [], cites: [], ...r, language: lang, foreign: true, trace: [{ ...step, ...(r.spanLanguage ? { answeredFrom: r.spanLanguage, askedAs: r.askedAs } : {}) }] };
+    // an answer is the copied words of what was said, already in that language: only the chat's own words are worded in it
+    if (!(r.type === "answer" && r.spanLanguage !== "eng")) {
+      // FOLD_MOUTH_ASKED holds here too: a host with a switch for the voice gets the model's wording only for a message that asks for it
+      const t = !process.env.FOLD_MOUTH_ASKED || mouth ? await translate(r.text, lang) : { ok: false, why: "the voice was not asked for" };
+      shown = t.ok ? { ...shown, text: t.text, original: r.text, translatedBy: t.by } : { ...shown, language: "eng", wanted: lang, translationGap: t.why };
+    }
+    record("turn", { n: where.position(), said: attached ? `(attached, ${text.length} characters)` : text, reply: shown.text, kind: shown.type, handled: shown.handled !== false, gap: shown.gap ?? null, about: [], cites: [], language: shown.language, drafted: shown.original ?? null, translatedBy: shown.translatedBy ?? null, asked_as: null, value: null });
+    return shown;
+  };
   const turnCompared = async (typed, opts) => {
-    if (opts?.attached || String(typed ?? "").length > 1500) { opts?.onStatus?.("Reading your text…"); return readText(String(typed ?? "")); }
+    const door = process.env.FOLD_NET ? await import("./privacy.mjs") : null, heldAtStart = door?.heldBack() ?? 0;
+    if (!opts?._inner) {
+      const whole = String(typed ?? "").trim(), attached = !!opts?.attached || whole.length > 1500;
+      // A MESSAGE THAT CHANGES LANGUAGE PART WAY is taken sentence by sentence, each in its own language
+      if (!attached && !opts?._part && !whole.startsWith("/")) {
+        const parts = splitSentences(whole, { abbreviations: abbr(whole) }).map((c) => c.text.trim()).filter(Boolean);
+        if (parts.length > 1) {
+          const langs = []; for (const x of parts) langs.push(await placed(x));
+          if (new Set(langs.filter(Boolean)).size > 1) {
+            const replies = []; for (const x of parts) { const r = await turnCompared(x, { ...opts, _part: true, onPart: undefined }); if (r?.text) replies.push(r); }
+            const last = replies.at(-1);
+            return last ? { ...last, question: whole, text: replies.map((r) => r.text).join(" "), cites: replies.flatMap((r) => r.cites ?? []), evidence: replies.flatMap((r) => r.evidence ?? []) } : null;
+          }
+        }
+      }
+      const lang = whole ? await placed(whole) : null;
+      if (lang) talk = lang;
+      if (attached) opts?.onStatus?.("Reading your text…");
+      // a text is read in its own language; a message goes where the person is talking, unless the gate cannot place it and its letters are plain English's to try
+      if (whole && talk !== "eng" && !whole.startsWith("/") && (lang || !attached)) return inOtherLanguage(whole, talk, { attached, mouth: opts?.mouth });
+      if (attached) return readText(String(typed ?? ""));
+    }
     // typed shortcuts are read through the dictionary; what was typed is kept in the log beside what was read
     let message = typed, readAs = null;
     if (process.env.FOLD_VARIANTS) { try { phraseMemory ??= await openPhraseMemory(process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo")); const v = await readThrough(String(typed ?? "").trim(), { seen: (w) => classifyWord(w, { posPrior: pr.posPrior })?.total ?? 0, memory: phraseMemory }); if (v.changed.length) { message = v.text; readAs = v.changed; phraseMemory.note("phrase_met", `variant:${Date.now()}`, { typed: String(typed), read: v.text, changed: v.changed }); } } catch (e) { console.error("variants:", String(e?.message ?? e).slice(0, 160)); } }
@@ -1525,7 +1616,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     let r = shelf ?? filed ?? story ?? named ?? books ?? (await turn(message, opts));
     if (readAs && r) r = { ...r, trace: [...(r.trace ?? []), { step: "variants", read: readAs }] };
     // a question about what was told, which the thread could not answer and no door was opened for: the gap is named about it
-    if (process.env.FOLD_GROUND && !filed && !shelf && !story && !named && r && String(message ?? "").trim().endsWith("?") && (r.handled === false || (r.trace ?? []).some((t) => t.step === "ground"))) { const g = groundOf(parser.rowsOf(String(message).trim()) ?? [], parse.slice(0, toldBefore), { given: (o) => givenAt.has(o) }); if (g && r.handled === false) r = { ...r, gap: "in_ground", text: groundGap(g), cites: [{ label: "what you told me" }], evidence: g.sentences.slice(-3).map((t) => ({ text: t })) }; } if (cmp.on && r?.type === "read") queueCompare();
+    if (process.env.FOLD_GROUND && !filed && !shelf && !story && !named && r && String(message ?? "").trim().endsWith("?") && (r.handled === false || (r.trace ?? []).some((t) => t.step === "ground"))) { const g = groundOf(parser.rowsOf(String(message).trim()) ?? [], parse.slice(0, toldBefore), { given: (o) => givenAt.has(o) }); if (g && r.handled === false && r.gap !== "not_asserted") r = { ...r, gap: "in_ground", text: groundGap(g), cites: [{ label: "what you told me" }], evidence: g.sentences.slice(-3).map((t) => ({ text: t })) }; } if (cmp.on && r?.type === "read") queueCompare();
+    let turnSeen = null;
     if (r) {
       try { ledgerAdd(message, r, before, markLog[m0] ?? null); if (answeredBefore && !answeredBefore.judged && answeredBefore.turn === ledger.length - 1) judgeRef(answeredBefore, OUT.verdictOf(false)); } catch { /* the ledger never breaks a reply */ }
       const text = String(message ?? "").trim(), rows = parser.rowsOf(text) ?? [], runs = []; let prev = -9;
@@ -1539,8 +1631,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       }
       for (const o of withdrawn) if (!where.withdrawn().has(o)) record("revision", { at, order: o, was: parse.find((p) => p.order === o)?.text ?? null, by: text });
       const about = [...new Set([...runs, ...where.salient(at).filter((g) => g.last === at).map((g) => g.name)])];
-      record("turn", { n: at, said: text, reply: r.text ?? "", kind: r.type, handled: r.handled !== false, gap: r.gap ?? null, about, cites: (r.cites ?? []).slice(0, 6),
-        asked_as: ["question", "calculation"].includes(r.acts?.working) || text.endsWith("?") ? (r.trace?.find((x) => x.step === "ellipsis")?.read_as ?? text) : null, value: r.calc?.value ?? null });
+      turnSeen = { n: at, said: text, about, drafted: r.text ?? "" };   // written once the words are final, below
     }
     // a yes-or-no question about what was told is answered plainly from referent-ID claims (yesno.mjs); nothing rewords it
     let plain = null; if (process.env.FOLD_GROUND && !filed && !shelf && !story && !named && !books) { try { plain = await yesNoReply(String(message ?? "").trim(), { parse: parse.slice(0, toldBefore).filter((p) => !givenAt.has(p.order)), cast, rowsOf: (x) => parser.rowsOf(x) ?? [] }); } catch (e) { console.error("yes or no:", String(e?.message ?? e).slice(0, 160)); } if (plain) r = { ...plain, trace: [...(r?.trace ?? []), ...plain.trace] }; }
@@ -1548,7 +1639,20 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (process.env.FOLD_GROUND && !filed && !shelf && !story && !named && !plain && r?.handled !== false && String(message ?? "").trim().endsWith("?")) { const o = onlyAsOwner(parser.rowsOf(String(message).trim()) ?? [], parse.filter((p) => !givenAt.has(p.order))); if (o) r = { ...r, type: "identity", handled: false, gap: "in_ground", text: `You haven't told me that about ${o.name}. What you did tell me: ${o.sentences.map((t) => `“${t}”`).join(" ")}`, cites: [{ label: "what you told me" }] }; }
     if (!filed && !shelf && !story && !named && !books && !plain) r = await withPhrase(r, String(message ?? "").trim(), parsedBefore);
     // FOLD_MOUTH_ASKED: a host with a switch for the voice. The model then words a reply only for a message that asks for it
-    return process.env.FOLD_MOUTH && (!process.env.FOLD_MOUTH_ASKED || opts?.mouth) && !r?.slot && !filed && !shelf && !story && !books && !plain ? voice(r, String(message ?? "").trim(), { persona, parse, cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x), dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }) : r;
+    let shown = await (process.env.FOLD_MOUTH && (!process.env.FOLD_MOUTH_ASKED || opts?.mouth) && !opts?._inner && !r?.slot && !filed && !shelf && !story && !books && !plain ? voice(r, String(message ?? "").trim(), { onPart: opts?.onPart, persona, parse, cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x), dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }) : r);
+    // a reply that went without a source because of the privacy setting says so (here, not in the server, so that the log holds it)
+    const held = (door?.heldBack() ?? 0) - heldAtStart;
+    if (shown && shown.handled === false && held > 0 && !String(shown.text).includes("local only")) shown = { ...shown, text: `${shown.text} (Your privacy settings held back ${held === 1 ? "a lookup" : `${held} lookups`}.)` };
+    // THE LOG SAYS WHAT WAS SHOWN. It used to be written before the yes/no door, the owner check, the phrase lookup and the model mouth rewrote the reply (found 2026-12-07: the log said "you haven't told me", the screen said "Yes").
+    // asked in English about something told in another language: the same look elsewhere, before the log is written
+    if (!opts?._inner && shown && shown.handled === false && String(message ?? "").trim().endsWith("?") && langThreads.size) {
+      const far = await askElsewhere(String(message).trim(), "eng");
+      if (far) shown = { ...far, language: "eng", question: shown.question, trace: [...(shown.trace ?? []), { step: "language", language: "eng", answeredFrom: far.spanLanguage, askedAs: far.askedAs }] };
+    }
+    if (turnSeen && shown && !opts?._inner) record("turn", { n: turnSeen.n, said: turnSeen.said, reply: shown.text ?? "", kind: shown.type, handled: shown.handled !== false, gap: shown.gap ?? null, about: turnSeen.about, cites: (shown.cites ?? []).slice(0, 6),
+      asked_as: ["question", "calculation"].includes(shown.acts?.working) || turnSeen.said.endsWith("?") ? (shown.trace?.find((x) => x.step === "ellipsis")?.read_as ?? turnSeen.said) : null, value: shown.calc?.value ?? null,
+      drafted: turnSeen.drafted === (shown.text ?? "") ? null : turnSeen.drafted });
+    return shown ? { ...shown, language: shown.language ?? "eng" } : shown;
   };
   return { id, discourse: () => { const v = ideation?.view?.() ?? null; return theoryOf({ ledger, claims: v?.claims ?? [], claimsOn: !!v?.on, state: snapshot(), threadId: id, learned: { rows: outcomeBook.rows(), ...OUT.metaView(outcomeBook, { seed: OUT.seedOf(id) }) } }); }, ledger: () => ledger.slice(), say: serial(say), ask: serial(ask), turn: serial(turnCompared), setPersona, engine, bindings, participants, compareDone: () => cmpChain, ideation, doors: () => doors.list(), state: () => ({ id, where: where.snapshot(), sentences: parse.length, referents: cast?.referents?.length ?? 0, text, janus: janus?.on ? "on" : (janus?.why ?? "not mounted"), compare: compareState(), priors: { nameGender: nameGenderGap ?? (nameGender && !nameGender.missing ? "loaded: titles, dictionary given-name senses, Wikidata given-name snapshot" : "loaded"), language: READING.readerFor ? "asked before a message is read (reading.js readerFor): a language it places that is not English, a language no codec reads, or a script no prior holds is a typed gap and nothing is read; a message it cannot place is read as this thread's declared English and the trace says so" : "not asked: readerFor is not in this checkout, so every message is read as English as before", corrections: !genderMod?.readCorrections ? "not remembered: the given-name prior (native/adapters/text/gender-of-words.js) is not in this checkout" : !log ? "not remembered: this thread has no log" : `${corrections?.size ?? 0} remembered from the log (what you told me in earlier threads)`, verbEquivalence: !verbOrgan ? "the verb-equivalents organ is not in this checkout" : verbEmbed ? "on (an embedder was handed in)" : embedMod ? "on demand, when the exact verb finds nothing: needs the local embedder (ollama nomic-embed-text); without it the trace says so and no verb is substituted" : "no embedder module" } }) };
 }
