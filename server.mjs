@@ -94,7 +94,7 @@ http.createServer(async (req, res) => {
       const { r, card, cites } = await inTurn(async () => {
         if (sent.persona !== undefined && !(await usePersona(sent.persona || null))) throw new Error("that persona is not in the collection");
         const before = PRIVACY.heldBack();
-        const r = await thread.turn(text, { attached: sent.attached === true, onStatus: stream ? (t) => res.write(`${JSON.stringify({ status: t })}\n`) : undefined });
+        const r = await thread.turn(text, { attached: sent.attached === true, mouth: sent.mouth === true, onStatus: stream ? (t) => res.write(`${JSON.stringify({ status: t })}\n`) : undefined });
         heldBack = PRIVACY.heldBack() - before;
         return { r, card: personaCard(), cites: personaCites(r.cites ?? [], r.text) };
       });

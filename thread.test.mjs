@@ -78,15 +78,15 @@ test("negation is a mark carried per clause: a negated statement does not say wh
   const said = await th.turn("Mina did not give Jonathan a book.");
   assert.equal(said.facts[0].neg, true, "the fact carries the reader's Polarity=Neg mark");
   const who = await th.turn("Who gave Jonathan a book?");
-  assert.equal(who.handled, true); assert.equal(who.text, "Not Mina: you told me “Mina did not give Jonathan a book.”", "the negated clause is not an answer, it is the reason for “not Mina”");
-  const yn = await th.turn("Did Mina give Jonathan a book?"); assert.match(yn.text, /^No: you told me “Mina did not give Jonathan a book\.”$/);
+  assert.equal(who.handled, true); assert.equal(who.text, "Nothing here says who. It does say it was not Mina: “Mina did not give Jonathan a book.”", "the negated clause is not an answer: what is missing is said first, then what is denied");
+  const yn = await th.turn("Did Mina give Jonathan a book?"); assert.match(yn.text, /^No: “Mina did not give Jonathan a book\.”$/);
   th = await mk();
   await th.turn("Mina gave Jonathan a book.");
   assert.equal((await th.turn("Who gave Jonathan a book?")).text, "Mina.");
   assert.match((await th.turn("Did Mina give Jonathan a book?")).text, /^Yes: you told me “Mina gave Jonathan a book\.”$/);
   await th.turn("Mina did not give Jonathan a book.");
   const after = await th.turn("Who gave Jonathan a book?");
-  assert.match(after.text, /^Not Mina: you told me “Mina did not give Jonathan a book\.”$/, "the later negation retracts the earlier affirmation");
+  assert.match(after.text, /^Nothing here says who\. It does say it was not Mina: “Mina did not give Jonathan a book\.”$/, "the later negation retracts the earlier affirmation");
 });
 test("the word “help” inside a longer message does not open the help screen", T, async () => {
   const r = await thread.turn("Indha help kuda panna maataengura la?:-(");

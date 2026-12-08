@@ -51,7 +51,7 @@ import { kinRuleOf, lintKinClaim, kinAtom } from "./janus-lint.mjs";
 import { makeDoors, fetchJson } from "./doors.mjs";
 import { given, LICENSES, factQuestion, answerFact, wikiOpening } from "./givens.mjs";
 import { makeCorpus } from "./corpus.mjs";
-import { makeMemory } from "./memory.mjs";
+import { makeMemory, qualifiers } from "./memory.mjs";
 import { makeProjection, KINDS as WHERE_KINDS } from "./where.mjs";
 import { LABEL, MARK_TEXT, marksOf, candidates, judge, takenAs } from "./acts.mjs";
 import { settled } from "./hunt-check.mjs";
@@ -789,7 +789,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       // "his"), not "his". (Found 2026-11-23: the first nominal was taken, so the question was answered as "who is he?": "tolstoy".)
       const nominals = qRows.filter((r) => r !== wh && NOMINAL.has(r.upos) && (r.upos !== "PRON" || featsOf(r.feats).Person === "3" || featsOf(r.feats).Person === undefined));
       // a title hung on a name ("king Leopold": UD nmod:desc, which the Stanza reader writes) is not what is asked about; the name is. (The owner, 2026-12-05: asked who king Leopold is, it named the King of Cambodia.)
-      const tgt = nominals.find((r) => r.deprel !== "nmod:poss" && r.deprel !== "nmod:desc") ?? nominals.find((r) => r.deprel !== "nmod:poss") ?? nominals[0];
+      // nor a noun that only describes another ("locker" in "my locker code" says which code: the thing asked about is the code)
+      const tgt = nominals.find((r) => r.deprel !== "nmod:poss" && r.deprel !== "nmod:desc" && r.deprel !== "compound") ?? nominals.find((r) => r.deprel !== "nmod:poss") ?? nominals[0];
       const owner = tgt && qRows.find((r) => r.head === tgt.id && r.deprel === "nmod:poss");
       if (tgt && owner && lemma(wh) === "who") { const p = await possessed(tgt, owner); if (p) return p; }
       if (tgt && lemma(wh) === "who" && tgt.upos === "NOUN") {
@@ -840,7 +841,18 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         }
         const ref = pinfo?.ref ?? refOf(tgt), being = ref ? S.refByRef.get(ref) : null, known = !!being && (probe.referents.find((x) => x.ref === ref)?.first ?? order) < order;
         trace.push({ step: "identity", target: tgt.form, bound: tgt.upos === "PRON" ? ref : null, known });
-        const heldOrders = known && S.sentencesOfRef.has(ref) ? [...S.sentencesOfRef.get(ref)].filter((o) => !withdrawn.has(o)) : [];   // a sentence taken back (or pushed back on) is no longer something the thread answers from
+        // A NOUN THE QUESTION QUALIFIES ("the name of my pet", "my locker code", "the amount of row 2") IS FOUND BY THAT STRUCTURE, NOT BY DISCOURSE LINKING. A definite noun's link back to an
+        // earlier mention lapses once another sentence comes between, so with one sentence told the question was answered and with two it was not; and a link without the qualifiers can
+        // land on row 1 when row 2 was asked. The sentences that count are those holding the same noun with every qualifier the question gave it.
+        const narrowed = tgt.upos === "NOUN" ? qualifiers(qRows, tgt) : [];
+        const held = narrowed.length ? [...S.rowsOf.entries()].filter(([o, x]) => o < order && (x.rows ?? []).some((n) => n.upos === "NOUN" && lemma(n) === lemma(tgt) && narrowed.every((q2) => qualifiers(x.rows, n).includes(q2)))).map(([o]) => o)
+          : known && S.sentencesOfRef.has(ref) ? [...S.sentencesOfRef.get(ref)] : [];
+        const heldOrders = held.filter((o) => !withdrawn.has(o));   // a sentence taken back (or pushed back on) is no longer something the thread answers from
+        if (narrowed.length && heldOrders.length) {
+          const sents = heldOrders.sort((x, y) => x - y).slice(0, 3).map((o) => ({ order: o, text: S.rowsOf.get(o)?.text })).filter((x) => x.text);
+          const by = givenAt.get(sents[0].order);
+          return done({ type: "identity", handled: true, text: `${by ? `${by} says` : "You told me"} ${sents.map((x) => quote(x.text)).join(" and ")}`, evidence: sents });
+        }
         if (heldOrders.length) {
           const p = await engine.wordProfile("", { ref });
           const sents = heldOrders.sort((a, b) => a - b).slice(0, 3).map((o) => ({ order: o, text: S.rowsOf.get(o)?.text })).filter((x) => x.text);
@@ -897,13 +909,16 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     let a = await tool("recall", { question: q }, () => engine.answer(q, { polarity: true, neg: qNeg, skip: withdrawn }));
     // the thread may hold the question's own participants in a NEGATED clause ("Mina did not give Jonathan a book"): then the answer is "not Mina", with the sentence
     if (!a.answers?.length && !qNeg) {
-      const n = await tool("recall", { question: q, polarity: "negated" }, () => engine.answer(q, { polarity: true, neg: true, skip: withdrawn }));
+      const n = await tool("recall", { question: q, polarity: "negated" }, () => engine.answer(q, { polarity: true, neg: true, skip: withdrawn, eye: false }));
       if (n.answers?.length) {
         const who = [...new Set(n.answers[0].answer.map((x) => x.text))];
         const ev = n.answers.slice(0, 2).map((x) => ({ order: x.order ?? null, text: x.sentence }));
         trace.push({ step: "negated", frames: n.answers.length });
         const none = who.length && n.answers[0].answer.every((x) => x.none);   // the one told to fill it is itself the negation ("Nobody", "no book"): it IS the answer
-        const out = done({ type: "answer", handled: true, text: none ? `${cap(who.join(" or "))}: you told me ${quote(ev[0].text)}` : who.length ? `Not ${who.join(" or ")}: you told me ${quote(ev[0].text)}` : `No: you told me ${quote(ev[0].text)}`, evidence: ev });
+        // what is missing comes first, then what IS said, with its sentence. "No" answers a yes/no question; a who/what question with only a denial is not answered by it
+        const said = quote(ev[0].text), asked = wh ? String(wh.form).toLowerCase() : "";
+        const text = none ? `${cap(who.join(" or "))}: ${said}` : who.length ? `Nothing here says ${asked || "which"}. It does say it was not ${who.join(" or ")}: ${said}` : `No: ${said}`;
+        const out = done({ type: "answer", handled: true, text, evidence: ev });
         last = out; return out;
       }
     }
@@ -1532,7 +1547,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     // asked of a name that was only ever told as someone's owner, an answer about the one they own is not an answer about them
     if (process.env.FOLD_GROUND && !filed && !shelf && !story && !named && !plain && r?.handled !== false && String(message ?? "").trim().endsWith("?")) { const o = onlyAsOwner(parser.rowsOf(String(message).trim()) ?? [], parse.filter((p) => !givenAt.has(p.order))); if (o) r = { ...r, type: "identity", handled: false, gap: "in_ground", text: `You haven't told me that about ${o.name}. What you did tell me: ${o.sentences.map((t) => `“${t}”`).join(" ")}`, cites: [{ label: "what you told me" }] }; }
     if (!filed && !shelf && !story && !named && !books && !plain) r = await withPhrase(r, String(message ?? "").trim(), parsedBefore);
-    return process.env.FOLD_MOUTH && !r?.slot && !filed && !shelf && !story && !books && !plain ? voice(r, String(message ?? "").trim(), { persona, parse, cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x), dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }) : r;
+    // FOLD_MOUTH_ASKED: a host with a switch for the voice. The model then words a reply only for a message that asks for it
+    return process.env.FOLD_MOUTH && (!process.env.FOLD_MOUTH_ASKED || opts?.mouth) && !r?.slot && !filed && !shelf && !story && !books && !plain ? voice(r, String(message ?? "").trim(), { persona, parse, cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x), dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }) : r;
   };
   return { id, discourse: () => { const v = ideation?.view?.() ?? null; return theoryOf({ ledger, claims: v?.claims ?? [], claimsOn: !!v?.on, state: snapshot(), threadId: id, learned: { rows: outcomeBook.rows(), ...OUT.metaView(outcomeBook, { seed: OUT.seedOf(id) }) } }); }, ledger: () => ledger.slice(), say: serial(say), ask: serial(ask), turn: serial(turnCompared), setPersona, engine, bindings, participants, compareDone: () => cmpChain, ideation, doors: () => doors.list(), state: () => ({ id, where: where.snapshot(), sentences: parse.length, referents: cast?.referents?.length ?? 0, text, janus: janus?.on ? "on" : (janus?.why ?? "not mounted"), compare: compareState(), priors: { nameGender: nameGenderGap ?? (nameGender && !nameGender.missing ? "loaded: titles, dictionary given-name senses, Wikidata given-name snapshot" : "loaded"), language: READING.readerFor ? "asked before a message is read (reading.js readerFor): a language it places that is not English, a language no codec reads, or a script no prior holds is a typed gap and nothing is read; a message it cannot place is read as this thread's declared English and the trace says so" : "not asked: readerFor is not in this checkout, so every message is read as English as before", corrections: !genderMod?.readCorrections ? "not remembered: the given-name prior (native/adapters/text/gender-of-words.js) is not in this checkout" : !log ? "not remembered: this thread has no log" : `${corrections?.size ?? 0} remembered from the log (what you told me in earlier threads)`, verbEquivalence: !verbOrgan ? "the verb-equivalents organ is not in this checkout" : verbEmbed ? "on (an embedder was handed in)" : embedMod ? "on demand, when the exact verb finds nothing: needs the local embedder (ollama nomic-embed-text); without it the trace says so and no verb is substituted" : "no embedder module" } }) };
 }
