@@ -25,6 +25,7 @@ import { secondEye } from "./eye.mjs";
 import { nameReply, fromBooks } from "./name-fold.mjs";
 import { readThrough } from "./variants.mjs";
 import { yesNoReply } from "./yesno.mjs";
+import { englishWord } from "./english-words.mjs";
 import { groundOf, groundGap, onlyAsOwner } from "./ground.mjs";
 import { openPhraseMemory } from "./phrase-memory.mjs";
 import { slotOfGloss, clausesFor, openSlot, fitSlot } from "./slot.mjs";
@@ -231,7 +232,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   const knownNames = () => [...new Set((cast?.referents ?? []).filter((b) => b.kind === "name").map((b) => b.forms?.[0]?.[0]).filter(Boolean))];
   const together = (cut) => { try { parser0.prefetch?.(cut.map((c) => c.text ?? c), { known: knownNames() }); } catch { /* each is then read alone, and a failure is said there */ } return cut; };
   const commonNoun = (t) => { const c = classifyWord(t, { posPrior: pr.posPrior }); if (!c?.found || !(c.total > 0)) return false; const n = (u) => c.candidates.filter((x) => x.upos === u).reduce((a, x) => a + x.count, 0); return n("NOUN") > n("PROPN"); };
-  const wordKnown = (r) => { const c = classifyWord(String(r.form).toLowerCase(), { posPrior: pr.posPrior }); return !!c?.found && c.total > 0; };   // a word the reader's part-of-speech prior holds
+  const wordKnown = (r) => { const c = classifyWord(String(r.form).toLowerCase(), { posPrior: pr.posPrior }); return (!!c?.found && c.total > 0) || englishWord(r); };   // a word the reader's part-of-speech prior holds, or the dictionary lists
   // the given-name table (a giver, with its provenance inside the file): a name's lean for he / she until the thread's own pronouns say otherwise
   const table = loadNameGender();
   // a missing prior is a gap said, never a silent degrade (nexus rule 2): without this table no name's gender is known, so no pronoun is steered by a name's lean and the fit of a name
@@ -395,6 +396,18 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   const withdrawn = new Set();          // orders of sentences the speaker took back: never an answer
   // a sentence is yours to be quoted back only if you said it and have not taken it back (a withdrawn one used to be quoted as "what you told me")
   const notYours = (o) => givenAt.has(o) || withdrawn.has(o);
+  // A LATER SENTENCE THAT GOES AGAINST AN EARLIER ONE IS NEVER TAKEN SILENTLY (engine.revisions: the same action, affirmed once and denied once; the owner,
+  // 2026-12-08: "Yes, wire it"). The later one is gone by, as before; the earlier one is said beside it, when the later is told and whenever an answer rests on it.
+  const wasSaid = (rests) => (engine.S.ready ? engine.revisions({ skip: withdrawn }).filter((x) => !givenAt.has(x.order) && !givenAt.has(x.by) && (rests.has(x.by) || rests.has(parse[x.by]?.text))).map((x) => ({ order: x.order, text: parse[x.order]?.text })).filter((x) => x.text).at(-1) ?? null : null);
+  const withEarlier = (shown, from, asked) => {
+    if (!shown) return shown;
+    const rests = new Set(asked ? (shown.evidence ?? []).flatMap((e) => [e.order, e.text]).filter((x) => x !== null && x !== undefined) : Array.from({ length: parse.length - from }, (_, i) => from + i));
+    const old = rests.size ? wasSaid(rests) : null;
+    if (!old || String(shown.text).includes(old.text)) return shown;
+    const evidence = [...(asked ? shown.evidence ?? [] : []), { order: old.order, text: old.text }], trace = [...(shown.trace ?? []), { step: "said_earlier", order: old.order }];
+    return asked ? { ...shown, text: `${shown.text} Earlier you told me: ${quote(old.text)} I'm going by what you said later.`, evidence, trace }
+      : { ...shown, type: "read", handled: true, gap: null, voice: null, mark: null, text: `Noted. Earlier you told me: ${quote(old.text)} I'll go by what you've just said.`, evidence, cites: [{ label: "what you told me" }], trace };
+  };
   // THE DISCOURSE LEDGER (discourse.mjs): one record per message the user typed, written when the turn ends: what it was taken as, the steps taken, the reply, and what the chat HELD before and after. Nothing new is decided
   // here: it is a reading of state that exists, so the conversation can be audited (the Discourse panel, /api/discourse).
   const markLog = [], ledger = [];
@@ -1256,7 +1269,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       const unknownWords = g?.gap?.gap === "no_language" && g.gap.evidence === "detector" && await identifierWorks() ? (() => {
         const toks = parser.rowsOf(t) ?? []; let n = 0;
         const letters = (w) => [...w].filter((ch) => ch.toLowerCase() !== ch.toUpperCase()).length, hasDigit = (w) => [...w].some((ch) => ch >= "0" && ch <= "9"), stops = new Set([".", "!", "?"]);   // a character with two cases is a letter of a cased script (a foreign script was refused above)
-        for (let i = 0; i < toks.length; i++) { const w = String(toks[i].form); if (toks[i].upos === "PUNCT" || letters(w) < 2 || hasDigit(w)) continue; const opening = i === 0 || stops.has(String(toks[i - 1].form)); const capital = w[0] !== w[0].toLowerCase(); if (capital && !opening) continue; if (!wordKnown({ form: w })) n++; }
+        for (let i = 0; i < toks.length; i++) { const w = String(toks[i].form); if (toks[i].upos === "PUNCT" || letters(w) < 2 || hasDigit(w)) continue; const opening = i === 0 || stops.has(String(toks[i - 1].form)); const capital = w[0] !== w[0].toLowerCase(); if (capital && !opening) continue; if (!wordKnown(toks[i])) n++; }
         return n; })() : 0;
       // THE SAME WORDS ASKED OF THE OTHER LANGUAGES' PRIORS (language-place.mjs; the owner's Spanish loop, 2026-11-24): "quien eres?" is two words English has not met, which no count of three catches, and it was read as English.
       // For a message the detector did not decide, a prior that holds every readable word and wins the identifier's duel against English by the gate's own floor places it. That is a possibility, not the identifier's answer, so nothing
@@ -1675,6 +1688,12 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   const inOtherLanguage = async (text, lang, { attached, mouth = false }) => {
     const lt = await langThreadFor(lang), name = languageName(lang), step = { step: "language", language: lang, gap: lt.gap ? "no_codec" : null };
     let r = null;
+    // what was said in this language against something said earlier in it is said, in the person's own words (as for English: withEarlier)
+    const earlierLine = async (lead) => { const t = !process.env.FOLD_MOUTH_ASKED || mouth ? await translate(lead, lang) : { ok: false }; return t.ok ? t.text : lead; };
+    const withTheirs = async (reply) => {
+      const old = reply && asksIn(text, lang) && !lt.gap ? lt.against(new Set((reply.evidence ?? []).flatMap((e) => [e.order, e.text, e.sentence]).filter((x) => x !== null && x !== undefined))) : null;
+      return old && !String(reply.text).includes(old.text) ? { ...reply, text: `${reply.text} ${await earlierLine("Earlier you told me:")} “${old.text}”`, evidence: [...(reply.evidence ?? []), { order: old.order, text: old.text }] } : reply;
+    };
     // a question: this language's own fold first, then what was said in another (a language with no reader can still ask about those)
     if (!attached && asksIn(text, lang)) {
       if (!lt.gap) r = await lt.ask(text);
@@ -1683,10 +1702,18 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     } else if (!lt.gap) {
       const s = await lt.say(text), n = s?.sentences ?? 0;
       if (n) (langTold.get(lang) ?? langTold.set(lang, []).get(lang)).push(text);
+      const all = lt.state().sentences, old = n && !attached ? lt.against(new Set(Array.from({ length: n }, (_, i) => all - n + i))) : null;
+      if (old) {
+        const shown = { question: text, tools: [], type: "read", handled: true, language: lang, foreign: true, sentences: n, text: `${await earlierLine("Noted. I will go by what you have just said. Earlier you told me:")} “${old.text}”`, evidence: [{ order: old.order, text: old.text }], cites: [{ label: "what you told me" }], trace: [step, { step: "said_earlier", order: old.order }] };
+        talkLog.push({ you: text, it: shown.text, voice: null });
+        record("turn", { n: where.position(), said: text, reply: shown.text, kind: "read", handled: true, gap: null, about: [], cites: shown.cites, language: lang, drafted: null, translatedBy: null, asked_as: null, value: null });
+        return shown;
+      }
       r = { type: "read", handled: true, sentences: n, facts: [], referents: [], text: attached ? `I read it: ${n} ${n === 1 ? "sentence" : "sentences"}. What would you like to know about it?` : n ? "I've noted that." : "I've noted that, though I found nothing in it to hold." };
     }
     if (!attached && !lt.gap && modelName() && (!process.env.FOLD_MOUTH_ASKED || mouth)) {
       let richer = null; try { richer = await inTheirWords(text, lang, r); } catch (e) { console.error("in their words:", String(e?.message ?? e).slice(0, 160)); }
+      if (richer) richer = await withTheirs(richer);
       if (richer) {
         talkLog.push({ you: text, it: richer.text, voice: richer.voice ?? null });
         record("turn", { n: where.position(), said: text, reply: richer.text, kind: richer.type, handled: true, gap: null, about: [], cites: richer.cites.slice(0, 6), language: lang, drafted: null, translatedBy: null, asked_as: null, value: richer.calc?.value ?? null });
@@ -1710,6 +1737,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       const t = !process.env.FOLD_MOUTH_ASKED || mouth ? await translate(r.text, lang) : { ok: false, why: "the voice was not asked for" };
       shown = t.ok ? { ...shown, text: t.text, original: r.text, translatedBy: t.by } : { ...shown, language: "eng", wanted: lang, translationGap: t.why };
     }
+    shown = await withTheirs(shown);
     record("turn", { n: where.position(), said: attached ? `(attached, ${text.length} characters)` : text, reply: shown.text, kind: shown.type, handled: shown.handled !== false, gap: shown.gap ?? null, about: [], cites: [], language: shown.language, drafted: shown.original ?? null, translatedBy: shown.translatedBy ?? null, asked_as: null, value: null });
     return shown;
   };
@@ -1815,6 +1843,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     // a reply that went without a source because of the privacy setting says so (here, not in the server, so that the log holds it)
     const held = (door?.heldBack() ?? 0) - heldAtStart;
     if (shown && shown.handled === false && held > 0 && !String(shown.text).includes("local only")) shown = { ...shown, text: `${shown.text} (Your privacy settings held back ${held === 1 ? "a lookup" : `${held} lookups`}.)` };
+    if (!opts?._inner) shown = withEarlier(shown, toldBefore, String(message ?? "").trim().endsWith("?"));
     // THE LOG SAYS WHAT WAS SHOWN. It used to be written before the yes/no door, the owner check, the phrase lookup and the model mouth rewrote the reply (found 2026-12-07: the log said "you haven't told me", the screen said "Yes").
     // asked in English about something told in another language: the same look elsewhere, before the log is written
     if (!opts?._inner && shown && shown.handled === false && String(message ?? "").trim().endsWith("?") && langThreads.size) {
