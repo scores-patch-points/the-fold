@@ -41,3 +41,4 @@ test("family, by janus's rules", T, async () => {
 test("where it was last put", T, async () => {
   assert.match(await ask(["I put the passport in the desk.", "Later I moved the passport to the safe."], "Where is the passport?"), /safe/);
 });
+test("a name said beside a noun", T, async () => { assert.match(await ask(["My neighbour Orla keeps bees."], "What is my neighbour's name?"), /^Orla,/); });

@@ -5,6 +5,7 @@
 // model says which one answers, or none: both only NOMINATE (the owner, 2026-12-08: its thoughts may steer; what is said is the source's sentence).
 //   TYPED GAP: nothing here proves a quoted sentence answers the question; it proves only that the source says it. The reply says whose words they are.
 import { chat, serviceUrl, modelName } from "./models.mjs";
+import { otherPages } from "./references.mjs";
 
 const qs = (o) => new URLSearchParams(o).toString();
 const api = (wiki) => `https://${wiki}.wikipedia.org/w/api.php`;   // each language's own encyclopedia
@@ -32,15 +33,16 @@ async function embedRank(question, items) {
   } catch { return items; }
 }
 
-/** the model's own guess at which article explains it ("Why is the sky blue?" -> "Rayleigh scattering"): a thought that steers the search, never said */
+const asked = async (content, properties) => JSON.parse(await chat([{ role: "user", content }], { temperature: 0, maxTokens: 40, seed: 1, timeout: 20_000, format: { type: "object", properties, required: Object.keys(properties) } }));
+/** the model's own thoughts about where to look: the article that explains it ("Why is the sky blue?" -> "Rayleigh scattering") and the kind of question.
+ *  Two small questions, each asked plainly (asked together it called every health question general). They steer; they are never said. */
 export async function articleThought(question) {
-  if (!modelName()) return null;
-  try {
-    const out = await chat([{ role: "user", content: `Which one encyclopedia article explains the answer to this question? Name the underlying subject or process, not the words of the question. Question: ${question}` }],
-      { temperature: 0, maxTokens: 30, seed: 1, timeout: 20_000, format: { type: "object", properties: { article: { type: "string" } }, required: ["article"] } });
-    const name = String(JSON.parse(out).article ?? "").split("*").join("").split("\"").join("").trim();
-    return name && name.length <= 60 ? name : null;
-  } catch { return null; }
+  if (!modelName()) return { article: null, kind: "general" };
+  const [article, kind] = await Promise.all([asked(`Which one encyclopedia article explains the answer to this question? Name the underlying subject or process, not the words of the question. Question: ${question}`, { article: { type: "string" } })
+    .then((o) => String(o.article ?? "").split("*").join("").split("\"").join("").trim()).catch(() => ""),
+    asked(`Sort the question into one kind. health: illness, symptoms, treatment, medicine, food and the body. philosophy: ideas such as knowledge, mind, free will, ethics, justice, meaning. general: anything else.\n\nQuestion: ${question}`, { kind: { type: "string", enum: ["health", "philosophy", "general"] } })
+    .then((o) => o.kind ?? "general").catch(() => "general")]);
+  return { article: article && article.length <= 60 ? article : null, kind };
 }
 
 /** which candidate answers, as the model sees it: its number, or 0. Only a nomination. */
@@ -57,37 +59,49 @@ export async function sourceAnswer(question, opts) {
   try { return await look(question, opts); }
   catch (e) { return { ok: false, gap: e?.rate || String(e?.message).includes("429") ? "source_rate_limited" : e?.code === "FOLD_PRIVACY" ? "held_back_by_privacy" : "source_unreachable", why: String(e?.message ?? e).slice(0, 120), looked: [] }; }
 }
-async function look(question, { rows, getJson, split, thought = articleThought, pick = pickSentence, rank = embedRank, wiki = "en" }) {
+async function look(question, { rows, getJson, split, thought = articleThought, pick = pickSentence, rank = embedRank, wiki = "en", getText = undefined, others = otherPages }) {
   const API = api(wiki), { names, content } = aboutWords(rows);
   const topic = [...new Set([...names, ...content])].join(" ");
   if (!topic) return { ok: false, gap: "nothing_to_look_up", looked: [] };
-  const titles = [];
-  const add = (t) => { if (t && !titles.includes(t)) titles.push(t); };
-  const guess = wiki === "en" ? await thought(question) : null;   // the guess names English articles
-  for (const q of [...new Set([guess, topic])].filter(Boolean)) {
-    const j = await getJson(`${API}?${qs({ action: "query", list: "search", srsearch: q, srlimit: "4", format: "json", origin: "*" })}`);
-    for (const x of j?.query?.search ?? []) add(x.title);
-  }
-  if (!titles.length) return { ok: false, gap: "no_match", looked: [] };
-  // an article whose whole title is in the question, or in the model's guess, is what is asked about: it goes first
-  const mine = titles.filter((t) => holds(topic, t) || (guess && holds(guess, t))).sort((a, b) => b.length - a.length);
-  const chosen = [...new Set([...mine, ...titles])].slice(0, 4);
-  const j = await getJson(`${API}?${qs({ action: "query", prop: "extracts|pageprops", exintro: "1", explaintext: "1", redirects: "1", titles: chosen.join("|"), format: "json", origin: "*" })}`);
-  const pages = Object.values(j?.query?.pages ?? {}).filter((p) => p.extract && p.pageprops?.disambiguation === undefined);
-  pages.sort((a, b) => chosen.indexOf(a.title) - chosen.indexOf(b.title));
-  const items = pages.flatMap((p) => split(p.extract.split("\n").filter(Boolean).slice(0, 3).join(" ")).slice(0, LEAD).map((text, at) => ({ title: p.title, text: text.trim(), at })));
-  const admitted = items.filter((x) => x.text && names.every((n) => holds(x.text, n) || holds(x.title, n)) && (content.some((w) => holds(x.text, w) || holds(x.title, w)) || names.length > 0));
-  const looked = pages.map((p) => p.title);
+  const said = wiki === "en" ? await thought(question) : { article: null, kind: "general" };   // the guess names English articles
+  const guess = said?.article ?? null;
+  // a reference found by a topic's own name is given the nouns of the question ("asthma", "free will"), not its verbs
+  const things = rows.filter((r) => ["NOUN", "ADJ", "PROPN"].includes(r.upos) && !ASKING.has(low(r.lemma ?? r.form))).map((r) => r.form).join(" ");
+  const wikipedia = async () => {
+    const titles = [];
+    for (const q of [...new Set([guess, topic])].filter(Boolean)) {
+      const j = await getJson(`${API}?${qs({ action: "query", list: "search", srsearch: q, srlimit: "4", format: "json", origin: "*" })}`);
+      for (const x of j?.query?.search ?? []) if (x.title && !titles.includes(x.title)) titles.push(x.title);
+    }
+    if (!titles.length) return [];
+    // an article whose whole title is in the question, or in the model's guess, is what is asked about: it goes first
+    const mine = titles.filter((t) => holds(topic, t) || (guess && holds(guess, t))).sort((a, b) => b.length - a.length);
+    const chosen = [...new Set([...mine, ...titles])].slice(0, 4);
+    const j = await getJson(`${API}?${qs({ action: "query", prop: "extracts|pageprops", exintro: "1", explaintext: "1", redirects: "1", titles: chosen.join("|"), format: "json", origin: "*" })}`);
+    return Object.values(j?.query?.pages ?? {}).filter((p) => p.extract && p.pageprops?.disambiguation === undefined)
+      .sort((a, b) => chosen.indexOf(a.title) - chosen.indexOf(b.title))
+      .map((p) => ({ source: "Wikipedia", title: p.title, url: `https://${wiki}.wikipedia.org/wiki/${encodeURIComponent(p.title.split(" ").join("_"))}`, text: p.extract.split("\n").filter(Boolean).slice(0, 3).join(" ") }));
+  };
+  // every reference is asked; one that fails (rate limited, switched off) does not silence the rest
+  const [w, o] = await Promise.allSettled([wikipedia(), getText === null ? Promise.resolve([]) : others({ topics: [names[0] ?? things, guess], kind: said?.kind ?? "general", lang: wiki, ...(getText ? { getText } : {}) })]);
+  const pages = [...(w.status === "fulfilled" ? w.value : []), ...(o.status === "fulfilled" ? o.value : [])];
+  if (!pages.length && w.status === "rejected") throw w.reason;
+  const looked = pages.map((p) => (p.source === "Wikipedia" ? p.title : `${p.source}: ${p.title}`));
+  if (!pages.length) return { ok: false, gap: "no_match", looked: [] };
+  const about = pages.filter((p) => holds(topic, p.title) || (guess && holds(guess, p.title)));
+  const items = pages.flatMap((p) => split(p.text).slice(0, LEAD).map((text, at) => ({ source: p.source, title: p.title, url: p.url, text: text.trim(), at, mine: about.includes(p) })));
+  const admitted = items.filter((x) => x.text && names.every((n) => holds(x.text, n) || holds(x.title, n)) && (content.some((c) => holds(x.text, c) || holds(x.title, c)) || names.length > 0));
   if (!admitted.length) return { ok: false, gap: "no_source_sentence", looked };
   // the nomination pool: the first sentence of an article the question names, then the nearest of the rest
-  const opening = admitted.filter((x) => x.at === 0 && mine.includes(x.title)).slice(0, 1);
+  const opening = admitted.filter((x) => x.at === 0 && x.mine).slice(0, 1);
   const rest = (await rank(question, admitted.filter((x) => !opening.includes(x)))).slice(0, 8 - opening.length);
   const pool = [...opening, ...rest];
   const n = await pick(question, pool);
   const hit = n === null || n === undefined ? opening[0] ?? null : n === 0 ? null : pool[n - 1];   // no model: only the opening of an article the question names
   if (!hit) return { ok: false, gap: "no_source_sentence", looked };
   // a sentence that points back ("It ...", "This ...") is given with the one before it
-  const before = items.find((x) => x.title === hit.title && x.at === hit.at - 1);
-  const quote = before && ["it", "this", "these", "they", "he", "she", "such"].includes(low(hit.text.split(" ")[0])) ? `${before.text} ${hit.text}` : hit.text;
-  return { ok: true, title: hit.title, url: `https://${wiki}.wikipedia.org/wiki/${encodeURIComponent(hit.title.split(" ").join("_"))}`, quote, looked };
+  const before = items.find((x) => x.url === hit.url && x.at === hit.at - 1);
+  const back = before && (["it", "they", "he", "she"].includes(low(hit.text.split(" ")[0])) || hit.text.split(" ").map(low).some((w) => ["this", "these", "such"].includes(w)));   // "measured this way" leans on the sentence before
+  const quote = back ? `${before.text} ${hit.text}` : hit.text;
+  return { ok: true, source: hit.source, title: hit.title, url: hit.url, quote, looked };
 }

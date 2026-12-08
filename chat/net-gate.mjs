@@ -9,6 +9,9 @@ export const SOURCES = Object.freeze([
   { id: "archive", label: "Internet Archive", sends: "only a short phrase", hosts: ["be-api.us.archive.org"] },
   { id: "loc", label: "Library of Congress newspapers", sends: "only a short phrase, behind a reply", hosts: ["www.loc.gov", "tile.loc.gov"] },
   { id: "ecampus", label: "eCampusOntario Open Library", sends: "only the topic words of a textbook question", hosts: ["platform.ecampusontario.ca"] },
+  { id: "encyclopedia", label: "Encyclopedia.com", sends: "the name of what your question is about", hosts: ["www.encyclopedia.com"] },
+  { id: "medlineplus", label: "MedlinePlus (US National Library of Medicine)", sends: "the topic of a health question", hosts: ["wsearch.nlm.nih.gov"] },
+  { id: "sep", label: "Stanford Encyclopedia of Philosophy", sends: "the topic of a philosophy question", hosts: ["plato.stanford.edu"] },
 ]);
 export const DEFAULTS = Object.freeze({ mode: "internet", off: [] });
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);

@@ -34,6 +34,7 @@ import { sourceAnswer } from "./source-answer.mjs";
 import { route, talk as modelTalk, markOf } from "./talk.mjs";
 import { pivot, wikiCode } from "./pivot.mjs";
 import { reasonReply } from "./reason.mjs";
+import { sumThought } from "./sum-thought.mjs";
 import { pathToFileURL } from "node:url";
 import { bindFromChain } from "./chain-who.mjs";   // who a pronoun is, where this binder said nobody and the reading chain holds someone
 import { makeLangThread } from "./thread-lang.mjs";
@@ -184,7 +185,7 @@ function dated(rows) {
 }
 // small talk: closed-class words only, and only when the whole message is short
 // WHAT THE CHAT IS, SAID FROM WHAT IS RUNNING (it used to say "there is no language model in me" while one was wording the replies)
-export const helpText = (model = modelName()) => `I can tell you the date and the time, do arithmetic, define words, look up well-known people, and remember what you tell me and answer questions about it. ${model ? `A small language model on this computer (${model}) words some of my replies.` : "I can't write, research or act on requests, and there's no language model in me."}`;
+export const helpText = (model = modelName()) => `I can tell you the date and the time, do arithmetic, define words, look things up and quote the source, and remember what you tell me and answer questions about it. ${model ? `With the small model on this computer (${model}) I can also chat, give suggestions and draft text, and I mark those as the model's own words.` : "I can't write, research or act on requests, and there's no language model in me."}`;
 export const reachText = (mode = netMode()) => `${mode === "local" ? "Not at the moment: your privacy setting keeps everything on this computer." : "Only to look things up: I can read Wikipedia, Wikidata and Wiktionary, and I name the source when I do."} I remember what you tell me in this chat. I can't open pages you point me to, see or hear anything, or do anything outside this chat.`;
 const netMode = () => { try { return JSON.parse(process.env.FOLD_NET ?? "{}").mode ?? "internet"; } catch { return "internet"; } };
 export const selfText = (model = modelName()) => `I'm a program that reads what you tell me into a map of who did what to whom, and answers from it. ${model ? `A small language model on this computer (${model}) words some of my replies; what I state as fact comes from what you've told me, from sources I name (English Wiktionary, Wikidata, Wikipedia) or from calculation.` : "There is no language model in me: I only know what you've said, plus English Wiktionary, Wikidata and Wikipedia when I have to look something up, and I say when I do."}`;
@@ -621,10 +622,10 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     const worldAnswer = async () => {
       if (!modelName() || !know) return null;
       opts.onStatus?.("Looking it up on Wikipedia…");
-      const w = await sourceAnswer(q, { rows: outward(), getJson: giverJson, split: sentenceCut });
-      trace.push({ step: "source", ok: w.ok, ...(w.ok ? { title: w.title } : { gap: w.gap }), looked: (w.looked ?? []).slice(0, 4) });
-      if (w.ok) { lastTopic = { name: w.title }; remember(w.title); const out = done({ type: "answer", handled: true, from: "Wikipedia", voice: "source", text: `From Wikipedia's article “${w.title}”: ${w.quote}`, evidence: [{ order: null, text: w.quote, given: "Wikipedia" }], cites: [given("Wikipedia", { id: w.title, url: w.url, quote: w.quote })] }); last = out; return out; }
-      const said = w.gap === "source_rate_limited" ? "Wikipedia asked me to slow down, so I couldn't look. Try again in a minute." : w.gap === "held_back_by_privacy" ? "Your privacy settings keep me from looking that up." : w.gap === "source_unreachable" ? "I couldn't reach Wikipedia." : w.looked?.length ? `I looked on Wikipedia (${w.looked.slice(0, 3).map((t) => `“${t}”`).join(", ")}) and found no sentence that answers that.` : "I looked on Wikipedia and found nothing on that.";
+      const w = await sourceAnswer(q, { rows: outward(), getJson: giverJson, split: sentenceCut, ...(getJson ? { getText: null } : {}) });   // a stand-in network is the whole network
+      trace.push({ step: "source", ok: w.ok, ...(w.ok ? { source: w.source, title: w.title } : { gap: w.gap }), looked: (w.looked ?? []).slice(0, 6) });
+      if (w.ok) { lastTopic = { name: w.title }; remember(w.title); const out = done({ type: "answer", handled: true, from: w.source, voice: "source", text: `From ${w.source}${w.source === "Wikipedia" ? "'s article" : ""}, “${w.title}”: ${w.quote}`, evidence: [{ order: null, text: w.quote, given: w.source }], cites: [given(w.source, { id: w.title, url: w.url, quote: w.quote })] }); last = out; return out; }
+      const said = w.gap === "source_rate_limited" ? "Wikipedia asked me to slow down, so I couldn't look. Try again in a minute." : w.gap === "held_back_by_privacy" ? "Your privacy settings keep me from looking that up." : w.gap === "source_unreachable" ? "I couldn't reach Wikipedia." : w.looked?.length ? `I looked (${w.looked.slice(0, 4).map((t) => `“${t}”`).join(", ")}) and found no sentence that answers that.` : "I looked and found nothing on that.";
       return done({ type: "relational", handled: false, gap: w.gap, text: said, cites: [] });
     };
     // the marks of this ask, as a key for the record of how asks like it went (outcomes.mjs): what the reader saw, never what was said
@@ -825,7 +826,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     // "what does serendipity mean?": a word's meaning, from the dictionary on this machine (no outside call, and a rare word is what a definition is for)
     { const rt = qRows.find((r) => r.head === 0 && r.upos !== "PUNCT"), subj = rt && DEFINE_VERBS.has(lemma(rt)) && wh && lemma(wh) === "what" ? (qRows.find((r) => r.head === rt.id && String(r.deprel).startsWith("nsubj") && !isYou(r) && r.upos !== "PRON") ?? qRows.find((r) => r.head === rt.id && ["compound", "xcomp", "obj"].includes(r.deprel) && r.upos !== "PRON" && r.upos !== "AUX" && !isYou(r) && lemma(r) !== "what")) : null;
       // "what does the word ephemeral mean?" asks about the word named beside "word"
-      const mentioned = subj && ["word", "term", "phrase", "expression"].includes(lemma(subj)) ? qRows.find((r) => r.head === subj.id && ["appos", "compound", "nmod", "flat", "amod"].includes(String(r.deprel).split(":")[0])) : null;
+      const mentioned = subj && ["word", "term", "phrase", "expression"].includes(lemma(subj)) ? qRows.find((r) => r.id === subj.id + 1 && !["VERB", "AUX", "PUNCT", "ADP"].includes(r.upos)) ?? null : null;
       const target = mentioned ?? subj;
       if (subj && know) { trace.push({ step: "define", word: lemma(target) }); const out = await callDoor("define", lemma(target)); return done({ type: "definition", handled: out.ok, gap: out.ok ? null : out.gap, text: out.text, cites: out.cites ?? [] }); } }
     // A FACT A GIVER HOLDS AS DATA (givens.mjs): who discovered it, what its capital is, how tall it is, how old someone was, who was born first, when someone's wife died. Asked only about things the
@@ -855,6 +856,10 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         }
       }
     }
+    // WHAT IS HAPPENING NOW has no source here: an encyclopedia's or a dictionary's sentence is not today's weather or news (DECLARED, English)
+    if (wh && !qRows.some((r) => ["PRON", "DET"].includes(r.upos) && ["1", "2"].includes(featsOf(r.feats).Person)) && qRows.some((r) => ["now", "latest", "current", "currently", "today", "tonight"].includes(lemma(r))) && WH.has(lemma(wh)) && !groundOf(qRows, parse, { given: notYours })) {
+      return done({ type: "relational", handled: false, gap: "no_live_source", text: "I have no live source, so I can't know what is happening right now." });
+    }
     // identity: who/what is X (X a name, a description, or a pronoun the cast binds)
     const copular = qRows.some((r) => r.deprel === "cop");
     // "what is the capital of Japan?" asks about that capital, not what the word means: a noun held to a name by a complement is a question of fact
@@ -871,6 +876,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       if (tgt && lemma(wh) === "who" && tgt.upos === "NOUN") {
         // "who is the president?": a person asked for by description. The thread answers if it ever tied that description to a name
         // (an apposition, a title, a predicate: "Biden, the president"); otherwise it is a typed gap, and an honest one about time
+        if (qRows.some((r) => r.head === tgt.id && (r.deprel === "acl" || (r.deprel === "amod" && featsOf(r.feats).NumType === "Ord") || (r.deprel === "amod" && ["first", "last", "only"].includes(lemma(r)))))) { const w = await worldAnswer(); if (w) return w; }
         const head = lemma(tgt), nom = new Set((cast?.referents ?? []).filter((x) => x.kind === "nominal" && x.head === head).map((x) => x.ref));
         const tie = (cast?.edges ?? []).filter((e) => ["apposition", "predicate", "title"].includes(e.type) && ((nom.has(e.a) && !nom.has(e.b)) || (nom.has(e.b) && !nom.has(e.a)))).map((e) => (nom.has(e.a) ? e.b : e.a)).map((r) => cast.referents.find((x) => x.ref === r)).filter((x) => x && x.kind === "name").sort((a, b) => b.mentions - a.mentions)[0];
         trace.push({ step: "description", head, tied: tie?.ref ?? null });
@@ -944,6 +950,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         }
         const mine = qRows.find((r) => r.head === tgt.id && r.deprel === "nmod:poss" && r.upos === "PRON" && ["1", "2"].includes(featsOf(r.feats).Person));
         if (mine) return done({ type: "identity", handled: false, gap: "not_told", text: `I haven't been told ${featsOf(mine.feats).Person === "1" ? "your" : "my"} ${tgt.form}.` });
+        const yoursDown = (n) => qRows.some((r) => r.head === n.id && r.deprel === "nmod:poss" && (["1", "2"].includes(featsOf(r.feats).Person) || yoursDown(r)));
+        if (tgt.upos === "NOUN" && yoursDown(tgt)) return done({ type: "identity", handled: false, gap: "not_told", text: "You haven't told me that." });
         const ground = tgt.upos === "NOUN" ? groundOf(qRows, parse, { given: notYours }) : null;
         if (ground) return done({ type: "identity", handled: false, gap: "in_ground", text: groundGap(ground), evidence: ground.sentences.slice(-3).map((t) => ({ text: t })) });
         // "a prime number", "the tallest mountain on Earth": the words around the noun are part of what is asked, so the noun alone is never looked up
@@ -1126,7 +1134,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       last = out; return out;
     }
     const gap = a.gaps?.[0];
-    return done({ type: "relational", handled: false, gap: gap?.gap ?? "no_answer", text: aboutUs && !a.answers?.length ? "That's about you or me, and I only know what's been said in this chat." : foreign && !a.answers?.length ? "I couldn't read some of those words, so I didn't look anything up." : looked.length ? (lookedOk ? `I haven't been told that, and I went to look: ${looked.at(-1)}, but it doesn't answer it.` : `I haven't been told that, and I couldn't look it up: ${looked.at(-1)}`) : "I haven't been told that.", detail: gap?.detail ?? null, ...(topic ? { research: { gap: "no_answer", args: topic } } : {}) });
+    return done({ type: "relational", handled: false, gap: gap?.gap ?? "no_answer", text: aboutUs && !a.answers?.length ? (qRows.some((r) => ["PRON", "DET"].includes(r.upos) && featsOf(r.feats).Person === "1") ? "You haven't told me that." : "I only know what's been said in this chat.") : foreign && !a.answers?.length ? "I couldn't read some of those words, so I didn't look anything up." : looked.length ? (lookedOk ? `I haven't been told that, and I went to look: ${looked.at(-1)}, but it doesn't answer it.` : `I haven't been told that, and I couldn't look it up: ${looked.at(-1)}`) : "I haven't been told that.", detail: gap?.detail ?? null, ...(topic ? { research: { gap: "no_answer", args: topic } } : {}) });
   }
 
   /** turn(message) → the reply to ONE message, whatever it is: small talk, a calculation, a question, or a statement to read into the fold */
@@ -1658,9 +1666,9 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       if (t.ok) return reply({ type: to.talk === "told" ? "read" : "talk", text: t.text, voice: "model", model: t.model, mark: await worded(markOf(to.talk, `“${t.model}”`)), facts: fold?.facts ?? [], referents: [], sentences: fold?.sentences ?? 0 });
     }
     if (!answered && asksIn(text, lang) && know && en.some((r) => ["who", "whom", "what", "when", "where", "why", "how", "which"].includes(word(r)))) {
-      const w = await sourceAnswer(text, { rows: theirs, getJson: getJson ?? fetchJson, split: (x) => splitSentences(x).map((c) => c.text), wiki: code });
+      const w = await sourceAnswer(text, { rows: theirs, getJson: getJson ?? fetchJson, split: (x) => splitSentences(x).map((c) => c.text), wiki: code, ...(getJson ? { getText: null } : {}) });
       step.source = w.ok ? w.title : w.gap;
-      if (w.ok) return reply({ type: "answer", from: "Wikipedia", voice: "source", text: `Wikipedia, “${w.title}”: ${w.quote}`, evidence: [{ order: null, text: w.quote, given: "Wikipedia" }], cites: [given("Wikipedia", { id: w.title, url: w.url, quote: w.quote })] });
+      if (w.ok) return reply({ type: "answer", from: w.source, voice: "source", text: `${w.source}, “${w.title}”: ${w.quote}`, evidence: [{ order: null, text: w.quote, given: w.source }], cites: [given(w.source, { id: w.title, url: w.url, quote: w.quote })] });
     }
     return null;
   };
@@ -1783,15 +1791,21 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (r && modelName() && (!process.env.FOLD_MOUTH_ASKED || opts?.mouth) && !opts?._inner && !r.slot && !filed && !shelf && !story && !books && !plain) {
       try {
         const text = String(message ?? "").trim(), rows = parser.rowsOf(text) ?? [], own = parse.filter((p) => !givenAt.has(p.order) && !withdrawn.has(p.order)), last_ = talkLog.at(-1);
-        const to = await route({ message: text, rows, reply: r, spokeLast: last_?.voice === "model", before: last_?.you ?? "", aboutTold: !!groundOf(rows, own.filter((p) => p.order < toldBefore), { given: () => false }) });
+        // a sum said in words: the model proposes the expression, the calculator works it out, and both are shown
+        const sum = !["calculation", "time", "answer"].includes(r.type) ? await sumThought(text, rows) : null, worked = sum ? compute(sum) ?? calculate(parser.rowsOf(sum) ?? []) : null;
+        if (worked && !worked.error) {
+          const value = worked.display ?? worked.value.toLocaleString("en-US", { maximumFractionDigits: 9 });
+          spoken = { ...r, type: "calculation", handled: true, gap: null, text: `${sum} = ${value}.`, calc: { expression: sum, value, by: "arithmetic" }, voice: "model", model: modelName(), mark: `The sum as ${modelName()} read your question, worked out by the calculator. Check it is the sum you meant.`, cites: [], evidence: [], trace: [...(r.trace ?? []), { step: "sum_thought", expression: sum }] };
+        }
+        const to = spoken ? null : await route({ message: text, rows, reply: r, spokeLast: last_?.voice === "model", before: last_?.you ?? "", lastShape: last_?.shape ?? null, aboutTold: !!groundOf(rows, own.filter((p) => p.order < toldBefore), { given: () => false }) });
         if (to?.say === "ack") spoken = { ...r, text: "Got it." };
-        else if (to?.say) spoken = { ...r, type: "self", handled: true, gap: null, from: "my own description", cites: [], evidence: [], text: to.say === "reach" ? reachText() : `${rows.some((x) => ["person", "human"].includes(String(x.lemma ?? x.form).toLowerCase())) ? "No. " : ""}${selfText()}` };
+        else if (to?.say) spoken = { ...r, type: "self", handled: true, gap: null, from: "my own description", cites: [], evidence: [], text: to.say === "help" ? helpText() : to.say === "reach" ? reachText() : `${rows.some((x) => ["person", "human"].includes(String(x.lemma ?? x.form).toLowerCase())) ? "No. " : ""}${selfText()}` };
         else if (to?.talk) {
           opts?.onStatus?.("Thinking…");
           const names = new Set(own.flatMap((p) => p.rows.filter((x) => x.upos === "PROPN").map((x) => String(x.lemma ?? x.form).toLowerCase())));
           const t = await modelTalk({ message: text, shape: to.talk, history: talkLog.slice(-4), told: own.filter((p) => p.order < toldBefore).map((p) => p.text), names, rowsOf: (x) => parser.rowsOf(x) ?? [], split: (x) => splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text), persona, onPart: opts?.onPart });
           const step = { step: "talk", shape: to.talk, refused: t.refused?.length ?? 0, why: (t.refused ?? []).slice(0, 3).map((x) => x.why) };
-          if (t.ok) spoken = { ...r, type: to.talk === "told" ? "read" : "talk", handled: true, gap: null, text: t.text, voice: "model", model: t.model, mark: markOf(to.talk, t.model), cites: [], evidence: [], from: null, trace: [...(r.trace ?? []), step] };
+          if (t.ok) spoken = { ...r, type: to.talk === "told" ? "read" : "talk", handled: true, gap: null, text: t.text, voice: "model", shape: to.talk, model: t.model, mark: markOf(to.talk, t.model), cites: [], evidence: [], from: null, trace: [...(r.trace ?? []), step] };
           else r = { ...r, trace: [...(r.trace ?? []), { ...step, gap: t.why }] };
         }
       } catch (e) { console.error("talk:", String(e?.message ?? e).slice(0, 200)); }
@@ -1810,7 +1824,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (turnSeen && shown && !opts?._inner) record("turn", { n: turnSeen.n, said: turnSeen.said, reply: shown.text ?? "", kind: shown.type, handled: shown.handled !== false, gap: shown.gap ?? null, about: turnSeen.about, cites: (shown.cites ?? []).slice(0, 6),
       asked_as: ["question", "calculation"].includes(shown.acts?.working) || turnSeen.said.endsWith("?") ? (shown.trace?.find((x) => x.step === "ellipsis")?.read_as ?? turnSeen.said) : null, value: shown.calc?.value ?? null,
       drafted: turnSeen.drafted === (shown.text ?? "") ? null : turnSeen.drafted });
-    if (shown?.text && !opts?._inner) { talkLog.push({ you: String(message ?? "").trim(), it: shown.text, voice: shown.voice ?? null }); if (talkLog.length > 12) talkLog.shift(); }
+    if (shown?.text && !opts?._inner) { talkLog.push({ you: String(message ?? "").trim(), it: shown.text, voice: shown.voice ?? null, shape: shown.shape ?? null }); if (talkLog.length > 12) talkLog.shift(); }
     return shown ? { ...shown, language: shown.language ?? "eng" } : shown;
   };
   return { id, discourse: () => { const v = ideation?.view?.() ?? null; return theoryOf({ ledger, claims: v?.claims ?? [], claimsOn: !!v?.on, state: snapshot(), threadId: id, learned: { rows: outcomeBook.rows(), ...OUT.metaView(outcomeBook, { seed: OUT.seedOf(id) }) } }); }, ledger: () => ledger.slice(), say: serial(say), ask: serial(ask), turn: serial(turnCompared), setPersona, engine, bindings, participants, compareDone: () => cmpChain, ideation, doors: () => doors.list(), state: () => ({ id, where: where.snapshot(), sentences: parse.length, referents: cast?.referents?.length ?? 0, text, janus: janus?.on ? "on" : (janus?.why ?? "not mounted"), compare: compareState(), priors: { nameGender: nameGenderGap ?? (nameGender && !nameGender.missing ? "loaded: titles, dictionary given-name senses, Wikidata given-name snapshot" : "loaded"), language: READING.readerFor ? "asked before a message is read (reading.js readerFor): a language it places that is not English, a language no codec reads, or a script no prior holds is a typed gap and nothing is read; a message it cannot place is read as this thread's declared English and the trace says so" : "not asked: readerFor is not in this checkout, so every message is read as English as before", corrections: !genderMod?.readCorrections ? "not remembered: the given-name prior (native/adapters/text/gender-of-words.js) is not in this checkout" : !log ? "not remembered: this thread has no log" : `${corrections?.size ?? 0} remembered from the log (what you told me in earlier threads)`, verbEquivalence: !verbOrgan ? "the verb-equivalents organ is not in this checkout" : verbEmbed ? "on (an embedder was handed in)" : embedMod ? "on demand, when the exact verb finds nothing: needs the local embedder (ollama nomic-embed-text); without it the trace says so and no verb is substituted" : "no embedder module" } }) };

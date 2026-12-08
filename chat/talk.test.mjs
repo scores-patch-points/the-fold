@@ -21,3 +21,11 @@ test("a question about what was told is never handed to the model's guess", asyn
   assert.equal(await route({ message: "where?", rows, reply: { type: "identity", handled: false }, aboutTold: true, spokeLast: true, thought: async () => { asked++; return "small_talk"; } }), null);
   assert.equal(asked, 0);
 });
+test("a farewell nobody does anything in is talk, not a fact to file", async () => {
+  const rows = [{ id: 1, head: 0, form: "cheerio", upos: "INTJ" }];
+  assert.deepEqual(await route({ message: "cheerio", rows, reply: { type: "read", handled: true }, thought: async () => null }), { talk: "social" });
+});
+test("what you yourself did is never the model's to answer", async () => {
+  const rows = [{ id: 1, head: 3, form: "where", upos: "ADV", deprel: "advmod" }, { id: 2, head: 3, form: "I", upos: "PRON", deprel: "nsubj", feats: "Person=1|Number=Sing" }, { id: 3, head: 0, form: "park", upos: "VERB", deprel: "root", feats: "Tense=Past" }, { id: 4, head: 3, form: "?", upos: "PUNCT" }];
+  assert.equal(await route({ message: "where did I park?", rows, reply: { type: "relational", handled: false }, thought: async () => "small_talk" }), null);
+});

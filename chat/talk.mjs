@@ -34,6 +34,7 @@ export function shapeOf(rows, { act = null } = {}) {
   const youSubject = words.find((r) => you(r) && String(r.deprel).startsWith("nsubj"));
   const itsVerb = youSubject ? words.find((v) => v.id === youSubject.head) : null;
   if (asks && youSubject && (words.some((r) => SELF_WORDS.has(low(r))) || (low(root) === "who"))) return "self";
+  if (asks && youSubject && itsVerb && low(itsVerb) === "do" && words.some((r) => low(r) === "what")) return "help";   // "what can you do?"
   if (asks && youSubject && itsVerb && REACH.has(low(itsVerb))) return "reach";
   const youAsked = youSubject && modal(itsVerb) ? itsVerb : null;   // "can you ...", "would you ..."
   const imperative = feats(root).includes("Mood=Imp") || (root.upos === "VERB" && feats(root).includes("VerbForm=Inf") && !kids(root).some((r) => String(r.deprel).startsWith("nsubj")) && words[0] === root);
@@ -67,7 +68,7 @@ const SYSTEM = (model) => `You are the voice of The Fold, a chat program running
 Answer in plain text, warm and direct, and short: a few sentences, or a short list. No headings, no bold.
 State no fact about the world that you are not sure of, and add no names, dates or figures the person did not give. Never invent anything about the person or the people they mention.`;
 const ASK = Object.freeze({
-  make: "Do what the person asks. If they ask for a message or other writing, give the text itself, ready to use, with [square brackets] for any detail you were not given.",
+  make: "Do what the person asks. If they ask for a message or other writing, give the text itself, ready to use, with [square brackets] for any detail you were not given. If they ask you to reword something, keep its meaning and who is asking whom.",
   advice: "Give a few practical suggestions that fit what they said. If you need to know one thing first, ask it at the end.",
   social: "Reply as a good listener would: one to three sentences, taking up what they said. You may ask one friendly question.",
   "about-me": "Say honestly that as a program you do not experience that, in one sentence, then turn to the person with a question.",
@@ -141,7 +142,7 @@ export async function talk({ message, shape, history = [], told = [], names = ne
   const refused = [], out = [];
   for (const p of pieces(draft, split)) {
     if (!p.parts.length) { out.push(""); continue; }
-    const kept = p.parts.filter((s) => { const why = bare(s) === bare(message) ? "your own words said back" : refusal(rowsOf(s) ?? [], { said, names, shape, universal: !!language }); if (why) refused.push({ text: s, why }); return !why; });
+    const kept = p.parts.filter((s) => { const why = bare(s) === bare(message) && !(shape === "about-me" && s.trim().endsWith("?")) ? "your own words said back" : refusal(rowsOf(s) ?? [], { said, names, shape, universal: !!language }); if (why) refused.push({ text: s, why }); return !why; });
     if (kept.length) { const line = `${p.bullet}${kept.join(" ").trim()}`; out.push(line); onPart?.(line); }
   }
   let text = out.join("\n").trim();
@@ -159,19 +160,25 @@ const WANTS = Object.freeze({ advice: "advice", write_something: "make", small_t
 const STANDS = new Set(["calculation", "time", "correction", "recall", "puzzle", "meta"]);
 
 /** route({ message, rows, reply, spokeLast, aboutTold, thought }) -> { talk: shape } | { say: "self" | "reach" } | null (null: the chat's own reply stands) */
-export async function route({ message, rows, reply, spokeLast = false, aboutTold = false, thought = thoughtOf, before = "" }) {
+export async function route({ message, rows, reply, spokeLast = false, lastShape = null, aboutTold = false, thought = thoughtOf, before = "" }) {
   const shape = shapeOf(rows, { act: reply?.acts?.working });
   if (reply?.type === "recall") return null;
-  if (shape === "self" || shape === "reach") return { say: shape };
+  if (shape === "self" || shape === "reach" || shape === "help") return { say: shape };
+  // asked what you yourself did ("what did I have for breakfast?"): only what you told answers it, never the model
+  const past = rows.at(-1)?.form === "?" && rows.some((r) => first(r) && String(r.deprel).startsWith("nsubj")) && rows.some((r) => feats(r).includes("Tense=Past")) && !rows.some((r) => r.upos === "AUX" && MODALS.has(low(r)));
+  if (past) return null;
   if (STANDS.has(reply?.type)) return null;
   if (shape === "advice" || shape === "make" || shape === "about-me") return { talk: shape };
   // told something: a reaction where it is about the speaker; a plain telling about others is taken in without a performance
-  if (reply?.type === "read") return rows.some((r) => feats(r).includes("Person=1")) ? { talk: "told" } : { say: "ack" };
+  if (reply?.type === "read") {
+    if (!rows.some((r) => String(r.deprel).startsWith("nsubj"))) return { talk: "social" };   // nobody does anything in it ("bye for now"): it is not a fact
+    return rows.some((r) => feats(r).includes("Person=1")) ? { talk: "told" } : { say: "ack" };
+  }
   const words = rows.filter((r) => r.upos !== "PUNCT");
   const asksTold = aboutTold && rows.at(-1)?.form === "?";
   const failed = reply?.handled === false || reply?.type === "clarify";
   // following on from the model's own talk ("another one", "do they need space?")
-  if (spokeLast && !asksTold && (failed || shape === "social") && words.some((r) => BACK.has(low(r)))) return { talk: "social" };
+  if (spokeLast && !asksTold && (failed || shape === "social") && words.some((r) => BACK.has(low(r)))) return { talk: lastShape === "make" || lastShape === "advice" ? lastShape : "social" };   // "another one" is another of the same
   if (shape === "social" && reply?.type !== "smalltalk") return { talk: "social" };
   // the marks do not settle it: the model's guess steers, and only toward talk (facts are never its to give)
   if (!asksTold && (failed || (words.length <= 4 && rows.at(-1)?.form === "?" && reply?.type === "answer"))) {
