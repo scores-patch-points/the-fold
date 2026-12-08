@@ -6,7 +6,7 @@
 // question, a model's sentence), a noun with the head of exactly one told being, or a pronoun that stood for exactly one, is nominated as it.
 import { createHash } from "node:crypto";
 import { toEot } from "../kernel/eot-rich.js";
-import { invertedCondition } from "../adapters/text/inverted-condition.js";
+import { invertedCondition, helperReadAsMain } from "../adapters/text/inverted-condition.js";
 import { mereologyBuilder, alignRows } from "../adapters/text/text-mereology.mjs";
 
 const low = (w) => String(w ?? "").toLowerCase();
@@ -104,7 +104,7 @@ export function claims(clausesOf, who, { rows, text, order = null }) {
     // `roles` and `says` keep one address a role: filled from the tree where the clause itself had none, or had only the relative word
     const filled = [...new Set(added.map((p) => p.role))].filter((role) => !core.some((a) => a.panini === role && !stoodFor.some((s) => s.role === role && s.id === idOf.get(a.to))));
     const fill = (of) => Object.fromEntries(filled.map((role) => { const p = taking.find((q) => q.role === role); return [role, of(p.node)]; }));
-    return { participants, gaps: c.gaps ?? [], pred: node.get(root).lemma, deny: c.polarity === "deny", asserted: c.asserted && !invertedCondition(tokens.find((x) => rec.surface.keyOfId[x.id] === root)?.id, tokens), relation: c.relation, sentence: text, hetu: core.some((a) => a.panini === "hetu"),
+    return { participants, gaps: [...(c.gaps ?? []), ...(helperReadAsMain(idOf.get(root), tokens) ? [{ gap: "helper_read_as_main_verb" }] : [])], pred: node.get(root).lemma, deny: c.polarity === "deny", asserted: c.asserted && !invertedCondition(tokens.find((x) => rec.surface.keyOfId[x.id] === root)?.id, tokens), relation: c.relation, sentence: text, hetu: core.some((a) => a.panini === "hetu"),
       roles: { ...Object.fromEntries(core.map((a) => [a.panini, held(node.get(a.to))])), ...fill(held) }, says: { ...Object.fromEntries(core.map((a) => [a.panini, said(node.get(a.to))])), ...fill(said) },
       eventRoles: core.filter((a) => !node.get(a.to).referent && node.get(a.to).upos === "VERB").map((a) => a.panini),
       refs, unbound: refs.filter((r) => unbound.has(r)),
