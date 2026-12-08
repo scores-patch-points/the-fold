@@ -16,6 +16,7 @@
 //
 //   makeLangThread({ lang, hl }) -> { lang, say(text), ask(question), state() }   or  { gap }  when the language has no parser
 import { makeEngine } from "./engine.mjs";
+import { languageName } from "./translate.mjs";
 import { rowsOfFor } from "../reading.js";
 import { splitSentences } from "../adapters/text/spans.js";
 import { priorsFor } from "../the-fold/read-core.mjs";
@@ -62,12 +63,12 @@ export async function makeLangThread({ lang, hl = "http://127.0.0.1:1" } = {}) {
   async function ask(question) {
     const q = String(question ?? "").trim(); await refold();
     const gap = (g, why) => ({ question: q, type: "unread", handled: false, language: lang, gap: g, text: why, evidence: [] });
-    if (!parse.length) return gap("no_answer", `Nothing has been read in ${lang} yet.`);
+    if (!parse.length) return gap("no_answer", `Nothing has been read in ${languageName(lang)} yet.`);
     const r = await engine.answer(q, { polarity: true, neg: false }); if (process.env.GU_DEBUG) console.error(JSON.stringify({ wh: r.read?.wh, gap: r.read?.gap, kriya: r.read?.kriya, rows: r.read?.rows, filled: r.read?.filled, ans: r.answers.length }));
-    if (!r.read?.wh) return gap("no_question_word", `The parser marks no interrogative word in this question (${lang}); only questions that ask who, what, where, when, why or how are answered here.`);
-    if (!r.read.gap) return gap("no_role", `The question word's role could not be read (${lang}); nothing was answered.`);
+    if (!r.read?.wh) return gap("no_question_word", `The parser marks no interrogative word in this question (${languageName(lang)}); only questions that ask who, what, where, when, why or how are answered here.`);
+    if (!r.read.gap) return gap("no_role", `The question word's role could not be read (${languageName(lang)}); nothing was answered.`);
     const top = r.answers.find((a) => !a.pronounOnly && a.answer?.length) ?? r.answers.find((a) => a.answer?.length);
-    if (!top) return gap("no_answer", `The ${lang} text read so far holds no sentence that fills the role asked for.`);
+    if (!top) return gap("no_answer", `The ${languageName(lang)} text read so far holds no sentence that fills the role asked for.`);
     const spans = top.answer.map((x) => x.text).filter(Boolean);
     return { question: q, type: "answer", handled: true, language: lang, text: spans.join(" "), evidence: [{ order: top.order, sentence: top.sentence, address: top.address }], pronoun: top.pronounOnly || undefined, trace: r.read.gapVia ?? null };
   }

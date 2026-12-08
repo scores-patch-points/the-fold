@@ -27,8 +27,11 @@ export async function mountJanus({ dir, log = "fold-demo" } = {}) {
     const [{ openDoor }, spiral, kinship] = await Promise.all([at("pharos-door.mjs"), at("reasoning-spiral.js"), at("kinship.js")]);
     const door = await openDoor({ log, ...(dir ? { dir } : {}) });
     if (!door.on) return off(`janus's own pharos door is off: ${door.why}`);
-    const lexPath = path.join(home, "priors", "kin-lexicon.json");
-    const lexicon = fs.existsSync(lexPath) ? JSON.parse(fs.readFileSync(lexPath, "utf8")) : null;
-    return { on: true, why: "open", home, door, spiral, kinship, lexicon, rules: lexicon ? kinship.rulesFromLexicon(lexicon) : null };
+    // THE FAMILY WORDS ARE A PRIOR, AND PRIORS MOVED (found 2026-12-07): they were looked for only inside the janus checkout, so with the data in the shared priors home the rules were silently none
+    // and "who is Bertrand's mother?" fell through to the office-holder lookup. Looked for where priors live; still missing is SAID (nexus rule 2), never a quiet "open".
+    const lexAt = [process.env.KHORA_PRIORS_DIR, path.join(home, "priors")].filter(Boolean).map((d) => path.join(d, "kin-lexicon.json"));
+    const lexPath = lexAt.find((f) => fs.existsSync(f));
+    const lexicon = lexPath ? JSON.parse(fs.readFileSync(lexPath, "utf8")) : null;
+    return { on: true, why: lexicon ? "open" : `open, but with no family rules: kin-lexicon.json is not at ${lexAt.join(" or ")}`, home, door, spiral, kinship, lexicon, rules: lexicon ? kinship.rulesFromLexicon(lexicon) : null };
   } catch (e) { return off(`could not mount janus at ${home}: ${String(e?.message ?? e).slice(0, 160)}`); }
 }

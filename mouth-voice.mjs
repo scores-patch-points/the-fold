@@ -18,11 +18,11 @@ async function load(dir) {
   const [M, C, W, P] = await Promise.all([at("PENELOPE_HOME", "organs/mouth.mjs"), at("JANUS_HOME", "native/organs/clauses.mjs"), at("JANUS_HOME", "native/organs/word-ties.mjs"), import(process.env.PHAROS_LIB)]);
   return { M, E, C, W, P, h: P.open("fold-demo", { dir, writer: "penelope" }) };
 }
-const model = (name) => async (messages, seed = null) => { const r = await fetch(`${process.env.FOLD_MOUTH_URL ?? "http://127.0.0.1:11434"}/api/chat`, { method: "POST", signal: AbortSignal.timeout(90000), body: JSON.stringify({ model: name, messages, stream: false, options: seed === null ? { temperature: 0, num_predict: 70, seed: 1 } : { temperature: 0.7, num_predict: 90, seed } }) }); return (await r.json()).message?.content?.split(" ").filter(Boolean).join(" ").trim(); };
+const model = (name) => async (messages, seed = null, temperature = null) => { const r = await fetch(`${process.env.FOLD_MOUTH_URL ?? "http://127.0.0.1:11434"}/api/chat`, { method: "POST", signal: AbortSignal.timeout(90000), body: JSON.stringify({ model: name, messages, stream: false, options: seed === null ? { temperature: temperature ?? 0, num_predict: 70, seed: 1 } : { temperature: temperature ?? 0.7, num_predict: 90, seed } }) }); return (await r.json()).message?.content?.split(" ").filter(Boolean).join(" ").trim(); };
 const CONTENT = new Set(["NOUN", "PROPN", "VERB", "ADJ", "ADV", "NUM"]);
 
 /** voice(r, question, { parse, cast, refForms, rowsOf, dir }) -> the reply, worded by the model only where the gate passed */
-export async function voice(r, question, { parse, cast, refForms, rowsOf, dir, persona = null }) {
+export async function voice(r, question, { parse, cast, refForms, rowsOf, dir, persona = null, onPart = null }) {
   const name = process.env.FOLD_MOUTH; if (!name || !r) return r;
   const yes = r.type === "answer" && r.text?.startsWith("Yes: you told me"), no = r.type === "answer" && r.text?.startsWith("No: you told me"), unsaid = r.handled === false && String(question).trim().endsWith("?");
   const heard = r.type === "read" || r.text === "Noted." || r.text === "Okay.";   // being told something: no more "Noted." if the model can say it better and pass
@@ -53,7 +53,12 @@ export async function voice(r, question, { parse, cast, refForms, rowsOf, dir, p
       // LARGE CONTENT IS NEVER HANDED WHOLE to the small model (its window is small and it loses the rest without saying): it gets who did what, about those the
       // text is mostly about, and the person's message is named as long. The gate still checks what is said against everything told.
       const large = String(question).length > E.DIALS.large, folded = large ? (() => { const all = told.filter((c) => mine.includes(c.sentence)); return E.fold(all, mostly(all)); })() : null;
-      const said = await M.freely({ style, kind: "told", message: question, shown: large ? "(a long text; what it holds is above)" : null, sources: large ? ["It was long. In short, who did what in it:", ...folded] : [...mine, ...means], fallback: r.text, told, read, known: names, synonym, model: model(name), gary: makeGary({}), P, h });
+      // what the sentence leaves open: its main action was done and nobody is named as doing it (read off the parse; "by" is declared English). Nothing open, no question.
+      const unnamed = parse.filter((p) => mine.includes(p.text)).some((p) => p.rows.some((v) => v.head === 0 && v.upos === "VERB"
+        // something that HAPPENED ("was signed"), not how a thing is ("is broken"): only a past passive helper says someone did it
+        && p.rows.some((c) => c.head === v.id && c.deprel === "aux:pass" && String(c.feats ?? "").split("|").includes("Tense=Past"))
+        && !p.rows.some((c) => c.head === v.id && (c.deprel === "obl:agent" || (String(c.deprel).split(":")[0] === "obl" && p.rows.some((m) => m.head === c.id && m.deprel === "case" && String(m.form).toLowerCase() === "by"))))));
+      const said = await M.freely({ onPart, open: unnamed ? "who" : null, style, kind: "told", message: question, shown: large ? "(a long text; what it holds is above)" : null, sources: large ? ["It was long. In short, who did what in it:", ...folded] : [...mine, ...means], fallback: r.text, told, read, known: names, synonym, model: model(name), gary: makeGary({}), P, h });
       return noted({ ...r, text: said.text, trace: [...(r.trace ?? []), { step: "mouth", by: said.by, why: said.why, tries: said.tries }] });
     }
     const asked = read(question)[0]; if (!asked) return r;
@@ -64,7 +69,7 @@ export async function voice(r, question, { parse, cast, refForms, rowsOf, dir, p
     const near = [...new Set(told.filter((c) => c.refs.some((a) => parts.has(a))).map((c) => c.sentence))].slice(-2);
     const hint = t.guess ? `A dictionary lists “${asked.pred}” together with a word they used.` : null;
     const fallback = near.length && r.gap !== "in_ground" ? `${r.text} What you did tell me: ${near.map((x) => `“${x}”`).join(" ")}${t.guess ? ` When you say “${asked.pred}”, do you mean “${t.near}”?` : ""}` : r.text;
-    const said = await M.freely({ style, kind: "unsaid", message: question, sources: near, hint, fallback, told, read, known: [...names, ...(read(question).flatMap((c) => c.words))], synonym, model: model(name), gary: makeGary({}), P, h });
+    const said = await M.freely({ onPart, style, kind: "unsaid", message: question, sources: near, hint, fallback, told, read, known: [...names, ...(read(question).flatMap((c) => c.words))], synonym, model: model(name), gary: makeGary({}), P, h });
     return noted({ ...r, text: said.text, trace: [...(r.trace ?? []), { step: "mouth", by: said.by, why: said.why, tries: said.tries }, { step: "mouth_thought", passed: !!t.guess, why: t.why }] });
   } catch (e) { return { ...r, trace: [...(r.trace ?? []), { step: "mouth", ok: false, gap: String(e?.message ?? e).slice(0, 160) }] }; }
 }

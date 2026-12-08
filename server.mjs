@@ -10,12 +10,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeThread, MATH } from "./thread.mjs";
-import { openLog, weaveSay, weaveQuestion, LOG_DIR } from "./record.mjs";
+import { openLog, weaveSay, weaveQuestion, weaveOne, LOG_DIR } from "./record.mjs";
 import { mountJanus } from "./janus-door.mjs";
 import { listPersonas, fetchPrompt, readPersona, REPO, BRANCH, CACHE as PERSONA_CACHE } from "./personas.mjs";
 import { createHash } from "node:crypto";
 import { splitSentences } from "../adapters/text/spans.js";
 import { disclose, LIMITS as DISCLOSE } from "./disclose.mjs";
+import { translate, languageName } from "./translate.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4861);
@@ -83,6 +84,15 @@ http.createServer(async (req, res) => {
       return json(res, 200, { persona: { name: pz.name, label: pz.label, vendor: pz.vendor, identity: pz.identity, declaredTools: pz.declaredTools, source: pz.source, path: pz.path, url: pz.url, retrieved: pz.retrieved, foldSentences: !!pz.text, behaviours: pz.behaviours ?? null }, bytes: pz.bytes });
     } catch (e) { return json(res, 502, { error: String(e?.message ?? e) }); }
   }
+  // THE TRANSLATE BUTTON: the small model on this computer words a reply in another language. It is a translation, not a reading; the log says so.
+  if (req.method === "POST" && url.pathname === "/api/translate") {
+    try {
+      const sent = JSON.parse((await body(req)) || "{}"), text = String(sent.text ?? "").slice(0, 6000), to = String(sent.to ?? "eng");
+      const t = await translate(text, to, { keepQuotes: false });
+      weaveOne(log, { cell: "REC·Figure", kind: "translation", addr: `${thread.id}:translation:${Date.now()}`, body: { thread: thread.id, to, of: text, said: t.ok ? t.text : null, by: t.by ?? null, why: t.ok ? null : t.why } });
+      return json(res, 200, { ...t, to, name: languageName(to) });
+    } catch (e) { return json(res, 500, { ok: false, why: String(e?.message ?? e).slice(0, 200) }); }
+  }
   if (req.method === "POST" && url.pathname === "/api/chat") {
     const stream = String(req.headers.accept ?? "").includes("application/x-ndjson");
     try {
@@ -90,25 +100,20 @@ http.createServer(async (req, res) => {
       if (!text) return json(res, 200, { role: "assistant", text: "" });
       if (stream) res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-cache" });
       // `persona` in the message: a path, or null for none. Left out: whatever the thread holds (app.html sets it through /api/persona).
-      let heldBack = 0;
       const { r, card, cites } = await inTurn(async () => {
         if (sent.persona !== undefined && !(await usePersona(sent.persona || null))) throw new Error("that persona is not in the collection");
-        const before = PRIVACY.heldBack();
-        const r = await thread.turn(text, { attached: sent.attached === true, mouth: sent.mouth === true, onStatus: stream ? (t) => res.write(`${JSON.stringify({ status: t })}\n`) : undefined });
-        heldBack = PRIVACY.heldBack() - before;
+        const r = await thread.turn(text, { attached: sent.attached === true, mouth: sent.mouth === true, onStatus: stream ? (t) => res.write(`${JSON.stringify({ status: t })}\n`) : undefined, onPart: stream ? (t) => res.write(`${JSON.stringify({ part: t })}\n`) : undefined });
         return { r, card: personaCard(), cites: personaCites(r.cites ?? [], r.text) };
       });
-      // a reply that went without a source because of the privacy setting says so
-      if (r.handled === false && heldBack > 0 && !String(r.text).includes("local only")) r.text = `${r.text} (Your privacy settings held back ${heldBack === 1 ? "a lookup" : `${heldBack} lookups`}.)`;
       let payload;
       if (r.type === "read") {
-        const n = weaveSay(log, thread.id, text, r, thread.engine.S.read?.cast);
-        payload = { role: "assistant", kind: "read", handled: true, text: r.text, facts: r.facts, referents: r.referents, wrote: n, personaOn: card, thought: r.thought ?? null, taken: r.taken ?? null, acts: r.acts ?? null };
+        const n = weaveSay(log, thread.id, text, r, r.foreign ? null : thread.engine.S.read?.cast);   // the English cast is not another language's
+        payload = { role: "assistant", kind: "read", handled: true, language: r.language ?? "eng", languageName: languageName(r.language ?? "eng"), original: r.original ?? null, spanLanguage: r.spanLanguage ?? null, text: r.text, facts: r.facts, referents: r.referents, wrote: n, personaOn: card, thought: r.thought ?? null, taken: r.taken ?? null, acts: r.acts ?? null };
       } else {
         weaveQuestion(log, r);
         // a sentence a giver supplied (Wikidata, Wikipedia) went into the thread as the giver's: it is written as such, never as the user's
         for (const g of r.introduced ?? []) weaveSay(log, thread.id, g.text, g.read, thread.engine.S.read?.cast, { given: g.source });
-        payload = { role: "assistant", kind: r.type, mode: r.mode ?? "grounded", handled: r.handled, text: r.text, evidence: r.evidence ?? [], trace: r.trace ?? [], tools: r.tools ?? [], from: r.from ?? null, gap: r.gap ?? null, persona: r.persona ?? null, thought: r.thought ?? null, cites, personaOn: card, calc: r.calc ?? null, working: r.working ?? null, retry: !!r.research, taken: r.taken ?? null, acts: r.acts ?? null, ...(r.detail ? { detail: r.detail } : {}) };
+        payload = { role: "assistant", kind: r.type, language: r.language ?? "eng", languageName: languageName(r.language ?? "eng"), original: r.original ?? null, spanLanguage: r.spanLanguage ?? null, mode: r.mode ?? "grounded", handled: r.handled, text: r.text, evidence: r.evidence ?? [], trace: r.trace ?? [], tools: r.tools ?? [], from: r.from ?? null, gap: r.gap ?? null, persona: r.persona ?? null, thought: r.thought ?? null, cites, personaOn: card, calc: r.calc ?? null, working: r.working ?? null, retry: !!r.research, taken: r.taken ?? null, acts: r.acts ?? null, ...(r.detail ? { detail: r.detail } : {}) };
       }
       if (stream) { res.write(`${JSON.stringify({ reply: payload })}\n`); return res.end(); }
       return json(res, 200, payload);

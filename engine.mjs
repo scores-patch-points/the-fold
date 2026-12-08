@@ -89,6 +89,13 @@ async function ingest(text, read, { chapters = [], timing = {} } = {}) {
       roles.push({ label, contested: q.row.karakaContested ?? null, head: fold(q.row.lemma ?? q.row.form), form: q.row.form, names, poss, pron: q.row.upos === "PRON", none: negMark(q.row) || (kids.get(q.row.id) ?? []).some((c) => c.deprel === "det" && negMark(c)), node: id, span: S.nodeSpan.get(id) ?? null });
     }
     const kriya = (k.row.lemma ?? k.row.form).toLowerCase();
+    // "The hearing is on May 12", "The office is in Paris": what is said of the thing IS a time or a place. The answer is that phrase, not the whole clause.
+    if ((k.row.temporal || k.row.spatial) && (kids.get(k.row.id) ?? []).some((c) => c.deprel === "cop")) {
+      const label = k.row.temporal ? "kāla" : "adhikaraṇa", INSIDE = new Set(["case", "det", "nummod", "compound", "flat", "nmod", "amod"]);
+      const phrase = [k.row]; for (let i = 0; i < phrase.length; i++) for (const c of kids.get(phrase[i].id) ?? []) if (INSIDE.has(String(c.deprel).split(":")[0])) phrase.push(c);
+      const at = phrase.map((x) => S.nodeSpan.get(`s${k.p.order}.t${x.id}`)).filter(Boolean);
+      if (at.length && !roles.some((g) => g.label === label)) roles.push({ label, contested: null, head: fold(k.row.lemma ?? k.row.form), form: k.row.form, names: [], poss: [], pron: false, none: false, node: `${f.node}:${label}`, span: [Math.min(...at.map((x) => x[0])), Math.max(...at.map((x) => x[1]))] });
+    }
     if (k.row.upos === "VERB") {
       S.verbs.add(kriya);
       // the written form the book uses most in a FINITE clause (the verb has a subject): "retreated", not "retreating"
@@ -133,6 +140,13 @@ function unasserted(verb, rows, kids) {
     if (n.deprel === "ccomp" && over && !FACTIVE.has(governor)) return "reported";
     if (n.deprel === "xcomp" && WANTING.has(governor)) return "intended";
     if ((kids.get(n.id) ?? []).some((c) => c.deprel === "mark" && ["if", "unless", "whether"].includes(String(c.form).toLowerCase()))) return "conditional";
+    // "In case I die ...": the same condition, written as a marker with a fixed second word
+    // The parsers here write it three ways: a marker with a fixed word; or "in case" as a phrase of its own, with the condition hung on "case" or beside it.
+    const inCase = (x) => !!x && String(x.lemma ?? x.form).toLowerCase() === "case" && (kids.get(x.id) ?? []).some((c) => c.deprel === "case" && String(c.form).toLowerCase() === "in");
+    const over_ = rows.find((r) => r.id === n.head);
+    if ((kids.get(n.id) ?? []).some((c) => c.deprel === "mark" && String(c.form).toLowerCase() === "in" && (kids.get(c.id) ?? []).some((f) => f.deprel === "fixed" && String(f.form).toLowerCase() === "case"))) return "conditional";
+    if (String(n.deprel).startsWith("acl") && inCase(over_)) return "conditional";
+    if (n.deprel === "advcl" && (kids.get(n.head) ?? []).some((c) => c.id < n.id && inCase(c))) return "conditional";
     if (invertedCondition(n.id, rows)) return "conditional";
   }
   return null;
@@ -664,7 +678,9 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
     out.synonyms = [...extra].slice(0, 20); kriyas = [Q.kriya, ...out.synonyms];
   }
   const inScope = (f) => (!upTo || (f.span && f.span[1] <= upTo)) && !(skip && skip.has(f.order));   // `skip`: sentences the speaker took back
-  let cands = kriyas.flatMap((k) => (S.byKriya.get(k) ?? []).map((f) => ({ f, viaSynonym: k !== Q.kriya }))).filter(({ f }) => inScope(f));
+  // A QUESTION WITH NO ACTION OF ITS OWN ("When is the hearing?", "Where is the meeting?") asks the time or place of whatever was said about the thing it names, whatever verb that was said with.
+  const bare = !!Q.gap && Q.filled.length > 0 && !(Q.rows ?? []).some((r) => r.upos === "VERB") && Q.gap.some((g) => g === "kāla" || g === "adhikaraṇa");
+  let cands = (bare ? S.frames.map((f) => ({ f, viaSynonym: false })) : kriyas.flatMap((k) => (S.byKriya.get(k) ?? []).map((f) => ({ f, viaSynonym: k !== Q.kriya })))).filter(({ f }) => inScope(f));
   // POLARITY (opt-in: the book panel keeps its old answers): "Mina did not give Jonathan a book" is not a frame that says who gave. A frame answers a question of its own
   // polarity only, and an affirmed frame is RETRACTED by a later negated one about the same event (same action, every role the negated clause names filled by the same participant).
   const resolved = new Map();   // node -> the folded words of the names of the referent a pronoun role stands for (this question only: what the user settles can change it)
@@ -687,7 +703,7 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
   const retractedBy = (f) => (S.byKriya.get(f.kriya) ?? []).find((g) => g.neg && !g.hedged && inScope(g) && g.order > f.order && sameThing(g, f)) ?? correctionOf(f);
   if (polarity) {
     // said but not asserted ("doubts that", "if", "might"): never an answer; kept beside, so the reply can say what WAS said
-    out.hedged = cands.filter(({ f }) => f.hedged && Q.filled.every((w) => f.roles.some((g) => FM(w, g)))).map(({ f }) => ({ order: f.order, how: f.hedged, sentence: clip(f.span) }));
+    out.hedged = cands.filter(({ f }) => f.hedged && Q.filled.every((w) => f.roles.some((g) => FM(w, g)))).map(({ f }) => ({ order: f.order, how: f.hedged, sentence: clip(f.span), neg: !!f.neg, filler: f.roles.filter((g) => (Q.gap ?? []).includes(g.label)).map((g) => clip(g.span, 120)).join(" ") }));
     cands = cands.filter(({ f }) => !f.hedged);
     cands = cands.filter(({ f }) => {
       if (!!f.neg !== !!neg) return false;

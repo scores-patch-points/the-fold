@@ -140,7 +140,7 @@ async function ask(t) {
       const rd = res.body.getReader(), dec = new TextDecoder(); let buf = "";
       for (;;) {
         const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
-        for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line) continue; const m = JSON.parse(line); if (m.status) { const s = typing.querySelector("#st"); if (s) s.textContent = m.status; } if (m.reply) reply = m.reply; }
+        for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line) continue; const m = JSON.parse(line); if (m.status) { const s = typing.querySelector("#st"); if (s) s.textContent = m.status; } if (m.part) { let p = typing.querySelector(".parts"); if (!p) { p = document.createElement("div"); p.className = "parts"; const d = typing.querySelector(".typing"); d.parentNode.insertBefore(p, d); } p.textContent = p.textContent ? `${p.textContent} ${m.part}` : m.part; } if (m.reply) reply = m.reply; }
       }
     } else reply = await res.json();
     typing.remove(); bot(reply ?? { error: "no reply" });
