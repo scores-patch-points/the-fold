@@ -22,6 +22,7 @@ const PART = new Set([...KARAKAS, "kāraka"]);
 const { featsOf, proformClass } = await K("native/adapters/text/gender-from-corpus.js");
 const { loadNamePrior, MIN_EVIDENCE: NAME_MIN_EVIDENCE } = await K("native/adapters/text/name-prior.js");
 const { mergeBy } = await K("native/adapters/text/referents-in-order.mjs");
+const { invertedCondition } = await K("native/adapters/text/inverted-condition.js");
 // KIND INDUCTION is khora's own (kernel/entity-kind-induction.js): kinds are stable basins in the interaction field, held against a
 // random-subset null. A referent enters the population once the text returns to it often enough to have a profile of channels
 // (declared dial: KIND_MIN_MENTIONS = 20; fewer mentions give too few channels to place a being in a field)
@@ -132,6 +133,7 @@ function unasserted(verb, rows, kids) {
     if (n.deprel === "ccomp" && over && !FACTIVE.has(governor)) return "reported";
     if (n.deprel === "xcomp" && WANTING.has(governor)) return "intended";
     if ((kids.get(n.id) ?? []).some((c) => c.deprel === "mark" && ["if", "unless", "whether"].includes(String(c.form).toLowerCase()))) return "conditional";
+    if (invertedCondition(n.id, rows)) return "conditional";
   }
   return null;
 }
@@ -344,6 +346,7 @@ function egoGraph(being, { per = 6 } = {}) {
   const known = (r) => { const b = r && S.refByRef.get(r); return b && (b.kind !== "nominal" || b.mentions > 1) ? b : null; };
   for (const { fi, label } of S.framesOfRef.get(being.ref) ?? []) {
     const f = S.frames[fi]; const mine = label;
+    if (f.hedged || f.neg) continue;   // an arrow says it happened: not what might have, nor what was said not to have
     for (const g of f.roles) {
       if (!KARAKAS.includes(g.label) || g === null) continue;
       const t = tokOf(g.node); const r = t ? mOf[`${t.order}.${t.id}`] : null; if (!r || r === being.ref || !known(r)) continue;
