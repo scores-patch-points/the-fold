@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { splitSentences } from "../../Zenodotus/native/adapters/text/spans.js";
 import { disclose, LIMITS as DISCLOSE } from "./disclose.mjs";
 import { translate, languageName } from "./translate.mjs";
+import { listModels, isInstalled, withModel } from "./models.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4861);
@@ -67,6 +68,8 @@ http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/discourse") return json(res, 200, thread.discourse());
   if (req.method === "GET" && url.pathname === "/discourse-panel.js") { res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }); return res.end(fs.readFileSync(path.join(HERE, "discourse-panel.js"), "utf8")); }
   if (req.method === "GET" && url.pathname === "/api/state") return json(res, 200, { ...thread.state(), pharos: LOG_DIR, givers: !!know, math: MATH, persona: personaCard() });
+  // WHICH MODELS ON THIS COMPUTER CAN TALK (models.mjs): the screen offers these and no other name is ever accepted
+  if (req.method === "GET" && url.pathname === "/api/models") return json(res, 200, await listModels());
   // PRIVACY: whether this chat may ask the internet at all, and which sources; and what was asked of the door lately
   if (req.method === "GET" && url.pathname === "/api/privacy") return json(res, 200, PRIVACY.view());
   if (req.method === "POST" && url.pathname === "/api/privacy") { try { return json(res, 200, PRIVACY.change(JSON.parse((await body(req)) || "{}"))); } catch (e) { return json(res, 400, { error: String(e?.message ?? e).slice(0, 200) }); } }
@@ -88,7 +91,8 @@ http.createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/api/translate") {
     try {
       const sent = JSON.parse((await body(req)) || "{}"), text = String(sent.text ?? "").slice(0, 6000), to = String(sent.to ?? "eng");
-      const t = await translate(text, to, { keepQuotes: false });
+      const picked = sent.model && (await isInstalled(String(sent.model))) ? String(sent.model) : null;
+      const t = await withModel(picked, () => translate(text, to, { keepQuotes: false }));
       weaveOne(log, { cell: "REC·Figure", kind: "translation", addr: `${thread.id}:translation:${Date.now()}`, body: { thread: thread.id, to, of: text, said: t.ok ? t.text : null, by: t.by ?? null, why: t.ok ? null : t.why } });
       return json(res, 200, { ...t, to, name: languageName(to) });
     } catch (e) { return json(res, 500, { ok: false, why: String(e?.message ?? e).slice(0, 200) }); }
@@ -98,11 +102,13 @@ http.createServer(async (req, res) => {
     try {
       const sent = JSON.parse((await body(req)) || "{}"), text = String(sent.message ?? "").trim();
       if (!text) return json(res, 200, { role: "assistant", text: "" });
+      const picked = sent.model ? String(sent.model) : null;
+      if (picked && !(await isInstalled(picked))) return json(res, 400, { error: `${picked.slice(0, 60)} is not a model installed on this computer` });
       if (stream) res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-cache" });
       // `persona` in the message: a path, or null for none. Left out: whatever the thread holds (app.html sets it through /api/persona).
       const { r, card, cites } = await inTurn(async () => {
         if (sent.persona !== undefined && !(await usePersona(sent.persona || null))) throw new Error("that persona is not in the collection");
-        const r = await thread.turn(text, { attached: sent.attached === true, mouth: sent.mouth === true, onStatus: stream ? (t) => res.write(`${JSON.stringify({ status: t })}\n`) : undefined, onPart: stream ? (t) => res.write(`${JSON.stringify({ part: t })}\n`) : undefined });
+        const r = await withModel(picked, () => thread.turn(text, { attached: sent.attached === true, mouth: sent.mouth === true, onStatus: stream ? (t) => res.write(`${JSON.stringify({ status: t })}\n`) : undefined, onPart: stream ? (t) => res.write(`${JSON.stringify({ part: t })}\n`) : undefined }));
         return { r, card: personaCard(), cites: personaCites(r.cites ?? [], r.text) };
       });
       let payload;

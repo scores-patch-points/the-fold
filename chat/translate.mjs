@@ -6,8 +6,9 @@
 // A translation that fails is not shown: the caller keeps the original words and says so. The original is always kept beside it in the log.
 //
 // TYPED GAP: nothing here proves the MEANING survived. The check catches changed quotes, numbers and untranslated text, not a wrong sentence.
-const MODEL = () => process.env.FOLD_TRANSLATOR || process.env.FOLD_MOUTH || null;
-const URL_ = () => process.env.FOLD_MOUTH_URL || "http://127.0.0.1:11434";
+import { modelName, serviceUrl } from "./models.mjs";
+const MODEL = () => process.env.FOLD_TRANSLATOR || modelName();
+const URL_ = serviceUrl;
 // the gate's stems that are not language tags a person's tools know
 const TAG = Object.freeze({ "cmn-hans": "zh-Hans", cmn: "zh", yue: "yue", pes: "fa" });
 export const languageName = (stem) => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(TAG[stem] ?? stem) ?? stem; } catch { return stem; } };
