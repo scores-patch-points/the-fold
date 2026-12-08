@@ -12,3 +12,16 @@ test("read through, kept, and left alone", async () => {
   const before = asked; await readThrough("wat w", { seen, lookup, memory }); assert.equal(asked, before);
   assert.equal(await meant("yo", { lookup }), null);
 });
+
+// Moved here from Zenodotus (wiktionary-definition.test.mjs): `meant` is the chat's reading of a pack's entry.
+test("a short form is read through by the target the pack names", async () => {
+  const { definitionOf } = await import("../../Zenodotus/native/adapters/text/wiktionary-definition.mjs");
+  const PACK = { wat: [{ pos: "noun", senses: [{ gloss: "A Buddhist temple.", of: null }] }, { pos: "pron", senses: [{ gloss: null, of: "what" }] }],
+    yo: [{ pos: "intj", senses: [{ gloss: "A greeting.", of: null }] }, { pos: "det", senses: [{ gloss: null, of: "your" }] }],
+    odd: [{ pos: "pron", senses: [{ gloss: null, of: "[[year]]" }] }] };
+  const ask = async (forms) => ({ results: Object.fromEntries(forms.map((f) => [f, PACK[f] ?? null])) });
+  const lookup = (w) => definitionOf(w, { ask });
+  assert.equal(await meant("wat", { lookup }), "what");
+  assert.equal(await meant("yo", { lookup }), null);
+  assert.equal(await meant("odd", { lookup }), null);
+});
