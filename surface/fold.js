@@ -12,6 +12,25 @@ const save = () => { try { localStorage.setItem(STORE, JSON.stringify(chats.slic
 
 const toast = (text) => { const t = $("toast"); t.textContent = text; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2400); };
 
+// ---- a translation is one tap away when the language changes, or when the words quoted back were said in another one
+function translator(r, into) {
+  const box = el("div", "taken"), go = el("button", "act", `Translate to ${into.name}`), out = el("div", "answer"), by = el("div", "asked-as");
+  go.type = "button"; out.hidden = true; out.dir = "auto"; by.hidden = true;
+  // an answer can be one word: the sentence it came from is translated with it
+  const said = [r.text, ...(r.spanLanguage ? (r.cites ?? []).map((c) => c.quote).filter((x) => x && !r.text.includes(x)) : [])].join("\n");
+  go.onclick = async () => {
+    if (!out.hidden) { out.hidden = by.hidden = true; go.textContent = `Translate to ${into.name}`; return; }
+    go.disabled = true; let t;
+    // the chat's own English wording is kept with the reply, so going back to English needs no model
+    if (into.code === "eng" && r.original && !r.spanLanguage) t = { ok: true, text: r.original };
+    else try { t = await (await fetch("/api/translate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: said, to: into.code }) })).json(); } catch { t = { ok: false, why: "the engine did not answer" }; }
+    go.disabled = false; out.textContent = t.ok ? t.text : `No translation: ${t.why}`; out.hidden = false; go.textContent = "Hide translation";
+    by.textContent = t.by ? "A machine translation by the small model on this computer." : ""; by.hidden = !t.by;
+  };
+  box.append(go, out, by);
+  return box;
+}
+
 // ---- one message
 function message(m, i = 0, chat = null) {
   const on = m.role === "user" ? null : m.reply?.personaOn;   // the persona that was on when this reply was made
@@ -27,6 +46,11 @@ function message(m, i = 0, chat = null) {
     body.append(card);
   } else { const a = el("div", "answer",   // every reply is drawn one way: whether it could answer is said in its words, not by a second style
        r.error ? "Something went wrong reading that." : r.text); a.dir = "auto"; body.append(a); }
+  if (chat && !r.error && r.text) {
+    const before = chat.messages.slice(0, i).findLast((x) => x.role !== "user")?.reply, mine = r.language ?? "eng", was = before?.language ?? "eng";
+    const into = r.spanLanguage && r.spanLanguage !== mine ? { code: mine, name: r.languageName ?? "English" } : was !== mine ? { code: was, name: before?.languageName ?? "English" } : null;
+    if (into) body.append(translator(r, into));
+  }
   if (r.taken) body.append(el("div", "taken", r.taken));
   // a persona that was chosen and not applied is said, never passed over
   if (asked?.as && !on && !r.error) body.append(el("div", "taken", `You asked as ${titleOf(asked.as)}, but the running engine did not apply it. Restart The Fold.`));
@@ -82,8 +106,8 @@ async function newChat() {
   live = null; shown = null; draw(); closeNav(); $("input").focus();
 }
 
-/** the engine streams what it is doing, then the reply */
-async function ask(text, persona, onStatus, attached = false) {
+/** the engine streams what it is doing, then each sentence as it passes its check, then the whole reply */
+async function ask(text, persona, onStatus, onPart, attached = false) {
   const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json", accept: "application/x-ndjson" }, body: JSON.stringify({ message: text, persona, ...(attached ? { attached: true } : {}) }) });
   if (!(res.headers.get("content-type") ?? "").includes("ndjson")) return res.json();
   const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "", reply = null;
@@ -92,7 +116,7 @@ async function ask(text, persona, onStatus, attached = false) {
     buf += dec.decode(value, { stream: true });
     for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line) continue;
-      const m = JSON.parse(line); if (m.status) onStatus(m.status); if (m.reply) reply = m.reply;
+      const m = JSON.parse(line); if (m.status) onStatus(m.status); if (m.part) onPart(m.part); if (m.reply) reply = m.reply;
     }
   }
   return reply ?? { error: "no reply" };
@@ -131,7 +155,10 @@ async function send(raw, label = null, { persona, queued = false } = {}) {
   const wait = message({ role: "assistant", reply: { text: as ? `Reading ${titleOf(as)}’s prompt…` : "Reading…", handled: true } }); wait.querySelector(".answer").className = "working"; wait.querySelector(".actions").remove();
   if (shown === chat) { $("threadCol").append(wait); bottom(); }
   let reply;
-  try { reply = await ask(text, as, (s) => { wait.querySelector(".working").textContent = s; $("stage").textContent = s; }, !!label); }
+  const parts = [], line = wait.querySelector(".working");
+  const onStatus = (s) => { if (!parts.length) line.textContent = s; $("stage").textContent = s; };
+  const onPart = (p) => { parts.push(p); line.className = "answer"; line.dir = "auto"; line.textContent = parts.join(" "); if (shown === chat) bottom(); };
+  try { reply = await ask(text, as, onStatus, onPart, !!label); }
   catch { reply = { error: "unreachable", text: "I could not reach the engine." }; }
   chat.messages.push({ role: "assistant", reply }); save();
   sending(false); wait.remove();
