@@ -335,12 +335,6 @@ function whereFrom(ctx, data, tok) {
 }
 
 // ---- level 3: every word of the answer
-/** the whole closed set of roles: the English alias, and Pāṇini's term (from the reader's own table) */
-const glossary = (labels) => level("dx-level", "What the role names mean", "English, with Pāṇini’s term", (inner) => {
-  const t = el("table", "dx-gloss"), head = add(el("tr"), ["English", "Pāṇini"].map((c) => { const th = el("th", "", c); th.scope = "col"; return th; }));
-  add(t, add(el("thead"), head), add(el("tbody"), Object.entries(labels ?? {}).map(([term, english]) => add(el("tr"), el("td", "", english), el("td", "", term)))));
-  add(inner, el("p", "dx-note", "The first nine are the kārakas, the parts played in an action."), t);
-});
 function wordsPanel(inner, ctx) {
   const box = el("div"); inner.append(box);
   whenParsed(box, ctx, (data) => {
@@ -351,7 +345,7 @@ function wordsPanel(inner, ctx) {
     return [el("p", "dx-note", "(head role:word). Choose a word for its source. Underline: solid in a source, double computed, dotted none."),
       paged(sentences, PAGE, one, "sentences"),
       data.answer.cut || data.answer.truncated ? el("p", "dx-note dx-warn", "This answer is very long: only its first part is parsed.") : null,
-      el("p", "dx-note", readNote(sentences[0])), glossary(data.labels)];
+      el("p", "dx-note", readNote(sentences[0]))];
   });
 }
 
