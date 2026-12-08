@@ -55,6 +55,7 @@ import { loadNameGender, MIN_EVIDENCE } from "../../Zenodotus/native/adapters/te
 const genderMod = await import("../../Zenodotus/native/adapters/text/gender-of-words.js").catch(() => null);
 import { makeIdeation } from "./ideation.mjs";
 import { weaveOne as weaveEntry, readKinds } from "./record.mjs";
+import { logDir } from "./log-dir.mjs";
 import { kinRuleOf, lintKinClaim, kinAtom } from "./janus-lint.mjs";
 import { makeDoors, fetchJson } from "./doors.mjs";
 import { given, LICENSES, factQuestion, answerFact, wikiOpening } from "./givens.mjs";
@@ -1562,7 +1563,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   let slotNow = null, phraseMemory = null; const slotsHeld = new Map();
   const withPhrase = async (r, message, from) => {
     if (!process.env.FOLD_PHRASES || !r) return r;
-    const PV = await import("./privacy.mjs"); phraseMemory ??= await openPhraseMemory(process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo"));
+    const PV = await import("./privacy.mjs"); phraseMemory ??= await openPhraseMemory(logDir());
     if (slotNow && r.type === "read") {
       const was = slotNow, next = was.fresh; was.fresh = false;
       // the beings are looked up afresh: the thread's reading is folded again with every message, and a being's id may not outlast that
@@ -1738,7 +1739,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     }
     // typed shortcuts are read through the dictionary; what was typed is kept in the log beside what was read
     let message = typed, readAs = null;
-    if (process.env.FOLD_VARIANTS) { try { phraseMemory ??= await openPhraseMemory(process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo")); const v = await readThrough(String(typed ?? "").trim(), { seen: (w) => classifyWord(w, { posPrior: pr.posPrior })?.total ?? 0, memory: phraseMemory }); if (v.changed.length) { message = v.text; readAs = v.changed; phraseMemory.note("phrase_met", `variant:${Date.now()}`, { typed: String(typed), read: v.text, changed: v.changed }); } } catch (e) { console.error("variants:", String(e?.message ?? e).slice(0, 160)); } }
+    if (process.env.FOLD_VARIANTS) { try { phraseMemory ??= await openPhraseMemory(logDir()); const v = await readThrough(String(typed ?? "").trim(), { seen: (w) => classifyWord(w, { posPrior: pr.posPrior })?.total ?? 0, memory: phraseMemory }); if (v.changed.length) { message = v.text; readAs = v.changed; phraseMemory.note("phrase_met", `variant:${Date.now()}`, { typed: String(typed), read: v.text, changed: v.changed }); } } catch (e) { console.error("variants:", String(e?.message ?? e).slice(0, 160)); } }
     const at = where.position(), m0 = markLog.length, before = snapshot(), answeredBefore = lastRef;
     const parsedBefore = parse.length;
     // a story asked for is made, not looked up: it never goes through the doors, and nothing in it is read into the thread
@@ -1750,7 +1751,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     // an open textbook asked for ("is there an open textbook on grammar?") is looked for in the eCampusOntario catalogue, behind the privacy setting (textbook-source.mjs)
     let shelf = null; if (!story && !filed && process.env.FOLD_TEXTBOOKS) { try { shelf = await textbookReply(String(message ?? "").trim(), { rowsOf: (x) => parser.rowsOf(x) ?? [] }); } catch (e) { console.error("textbooks:", String(e?.message ?? e).slice(0, 160)); } }
     // a name asked with a title ("who is king Leopold?") has several possible beings: they are gathered and the library folded around them before any door is taken
-    let named = null; if (!story && !filed && !shelf && process.env.FOLD_NAMES) { try { phraseMemory ??= await openPhraseMemory(process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo")); const text = String(message ?? "").trim();
+    let named = null; if (!story && !filed && !shelf && process.env.FOLD_NAMES) { try { phraseMemory ??= await openPhraseMemory(logDir()); const text = String(message ?? "").trim();
       named = await nameReply(text, { rowsOf: (x) => parser.rowsOf(x) ?? [], prefetch: (xs) => together(xs), split: (x) => splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text), memory: phraseMemory, onStatus: opts?.onStatus ?? null }); } catch (e) { console.error("name fold:", String(e?.message ?? e).slice(0, 200)); } }
     // who a name fold answered with enters the thread as the source's, so "he" in the next message has someone to point to
     if (named?.who) { figureNow = named.who; try { const line = `${named.who.label} was ${named.who.description.split(" (")[0]}.`; await say(line, { given: "Wikidata" }); setQid([named.who.label], named.who.id); lastTopic = { name: named.who.label }; remember(named.who.label); const rr = refByForm(named.who.label); if (rr) givenPersons.add(rr); } catch (e) { console.error("name into the thread:", String(e?.message ?? e).slice(0, 160)); } }
