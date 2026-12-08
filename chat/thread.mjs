@@ -97,6 +97,27 @@ const brief = (x) => { let t; try { t = typeof x === "string" ? x : JSON.stringi
 const OPS = new Map([["plus", "+"], ["+", "+"], ["minus", "-"], ["-", "-"], ["−", "-"], ["times", "*"], ["multiply", "*"], ["multiplied", "*"], ["x", "*"], ["×", "*"], ["*", "*"], ["divide", "/"], ["divided", "/"], ["over", "/"], ["/", "/"], ["÷", "/"]]);
 const FILLER = new Set(["what", "is", "be", "'s", "’s", "the", "by", "equal", "equals", "calculate", "compute", "how", "much", "and", "to", "tell", "me", "=", "?", "of"]);
 const num = (t) => { const c = t.split(",").join(""); return c !== "" && !Number.isNaN(Number(c)) ? Number(c) : null; };
+// the nouns a question about the present time is made of (DECLARED, English)
+const CLOCK_NOUNS = Object.freeze(new Set(["day", "time", "date", "week", "month", "year", "today"]));
+const MONTHS = Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2001, m, 1))).toLowerCase());
+/** dateIn(rows, now) -> the day (UTC) the words name: an ISO date, a month with its day (the year left out: this year), tomorrow or yesterday; else null */
+export function dateIn(rows, now) {
+  const forms = rows.map((r) => String(r.form).toLowerCase()), whole = forms.join(" ");
+  const iso = whole.match(/\b(\d{4})\s*-\s*(\d{2})\s*-\s*(\d{2})\b/);   // regex-ok: the ISO date format, not language
+  if (iso) return new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
+  // a word the reader reads as a verb or a helper is no month ("may", "march")
+  const nominal = rows.filter((r) => r.upos !== "AUX" && r.upos !== "VERB").map((r) => String(r.form).toLowerCase());
+  const m = MONTHS.findIndex((x) => nominal.includes(x) || nominal.includes(x.slice(0, 3)));
+  if (m >= 0) {
+    const numbers = forms.map((x) => parseInt(x, 10)).filter(Number.isFinite), day = numbers.find((n) => n >= 1 && n <= 31), year = numbers.find((n) => n >= 1000);
+    if (!day) return null;
+    const d = new Date(Date.UTC(year ?? now.getFullYear(), m, day));
+    return d.getUTCDate() === day ? d : null;   // "February 30" is no day
+  }
+  const shift = forms.includes("tomorrow") ? 1 : forms.includes("yesterday") ? -1 : 0;
+  return shift ? new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + shift)) : null;
+}
+
 export function calculate(rows) {
   if (rows.some((r) => r.form === "(" || r.form === ")")) return null;   // brackets change the order and this left-to-right reading has none: (3 + 4) * 12 is not 3 + 4 * 12 (the math organ reads it)
   const toks = rows.filter((r) => r.upos !== "PUNCT" || OPS.has(r.form) || r.form === "%" || r.form === "=").map((r) => String(r.form).toLowerCase());
@@ -755,7 +776,15 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (wordsOf.length === 1 && WH_ANY.has(wordsOf[0])) return done({ type: "relational", handled: false, gap: "needs_more", text: `${cap(wordsOf[0])} what? Tell me a bit more and I'll try.` });
     // time and place: the clock, a code-giver
     const timeWord = ["day", "time", "date"].find((w) => qRows.some((r) => lemma(r) === w));
-    if (timeWord && qRows.some((r) => ["it", "today", "now", "the"].includes(lemma(r)))) {
+    // A DATE THE QUESTION NAMES IS THE ONE ASKED ABOUT: "what day is January 1, 2027?" was answered with today
+    const askedDate = timeWord && timeWord !== "time" ? dateIn(qRows, now()) : null;
+    if (askedDate) {
+      trace.push({ step: "time", giver: "the calendar (Date)" });
+      const full = askedDate.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+      return done({ type: "time", handled: true, text: timeWord === "day" ? `${askedDate.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}: ${full}.` : `${full}.`, cites: [given("the calendar", { quote: full })] });
+    }
+    // the clock answers a question about NOW only: nothing else in it is named ("what day is the meeting?" is about the meeting)
+    if (timeWord && qRows.every((r) => !["NOUN", "PROPN", "NUM"].includes(r.upos) || CLOCK_NOUNS.has(lemma(r))) && qRows.some((r) => ["it", "today", "now", "the"].includes(lemma(r)))) {
       const d = await tool("clock", { what: timeWord }, () => now()); trace.push({ step: "time", giver: "the clock (Date)" });
       const t = timeWord === "day" ? `Today is ${d.toLocaleDateString("en-US", { weekday: "long" })}.` : timeWord === "time" ? `It is ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.` : `The date is ${d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}.`;
       return done({ type: "time", handled: true, text: t, cites: [given("this computer's clock", { quote: d.toString() })] });
