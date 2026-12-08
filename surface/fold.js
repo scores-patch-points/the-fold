@@ -51,6 +51,8 @@ function message(m, i = 0, chat = null) {
     const into = r.spanLanguage && r.spanLanguage !== mine ? { code: mine, name: r.languageName ?? "English" } : was !== mine ? { code: was, name: before?.languageName ?? "English" } : null;
     if (into) body.append(translator(r, into));
   }
+  // whose words these are, when they are the model's own: said under the reply, every time
+  if (r.mark && !r.error) { const note = el("div", "model-mark", r.mark); note.setAttribute("role", "note"); body.append(note); }
   if (r.taken) body.append(el("div", "taken", r.taken));
   // a persona that was chosen and not applied is said, never passed over
   if (asked?.as && !on && !r.error) body.append(el("div", "taken", `You asked as ${titleOf(asked.as)}, but the running engine did not apply it. Restart The Fold.`));
