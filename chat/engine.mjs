@@ -86,7 +86,7 @@ async function ingest(text, read, { chapters = [], timing = {} } = {}) {
       const sub = []; const st = [q.row]; while (st.length) { const x = st.pop(); sub.push(x); for (const c of kids.get(x.id) ?? []) st.push(c); }
       const names = sub.filter((x) => x.upos === "PROPN" && x.deprel !== "nmod:poss").map((x) => fold(x.form));
       const poss = (kids.get(q.row.id) ?? []).filter((x) => x.deprel === "nmod:poss" && x.upos === "PROPN").map((x) => fold(x.form));   // whose it is: "Sara's brother" is not "Mina's brother"
-      roles.push({ label, contested: q.row.karakaContested ?? null, head: fold(q.row.lemma ?? q.row.form), form: q.row.form, names, poss, pron: q.row.upos === "PRON", none: negMark(q.row) || (kids.get(q.row.id) ?? []).some((c) => c.deprel === "det" && negMark(c)), node: id, span: S.nodeSpan.get(id) ?? null });
+      roles.push({ label, contested: q.row.karakaContested ?? null, head: fold(q.row.lemma ?? q.row.form), form: q.row.form, names, poss, pron: q.row.upos === "PRON", any: q.row.upos === "PRON" && (negMark(q.row) || String(q.row.feats ?? "").split("|").includes("PronType=Ind")), none: negMark(q.row) || (kids.get(q.row.id) ?? []).some((c) => c.deprel === "det" && negMark(c)), node: id, span: S.nodeSpan.get(id) ?? null });
     }
     const kriya = (k.row.lemma ?? k.row.form).toLowerCase();
     // "The hearing is on May 12", "The office is in Paris": what is said of the thing IS a time or a place. The answer is that phrase, not the whole clause.
@@ -611,6 +611,37 @@ const address = (span) => (span ? { chars: span, bytes: [S.B[span[0]], S.B[span[
 const chapterAt = (pos) => { const c = S.chapters.find((x) => x.start <= pos && pos < x.end); return c ? (c.book === c.title ? c.title : `${c.book} · ${c.title}`) : null; };
 const clip = (span, n = 320) => (span ? S.text.slice(span[0], Math.min(span[1], span[0] + n)).split("\r\n").join(" ").split("\n").join(" ") : "");
 
+// WHETHER TWO CLAUSES (or a question and a clause) NAME THE SAME PARTICIPANTS, one rule for answering, retracting and saying what was said against what
+function matcher() {
+  const resolved = new Map();   // node -> the folded words of the names of the referent a pronoun role stands for (this comparison only: what the user settles can change it)
+  const stands = (got) => { if (!got.pron || !got.node || !pronounResolver) return []; if (!resolved.has(got.node)) { let ws = []; try { ws = (pronounResolver(got.node) ?? []).flatMap((n) => String(n).split(" ")).map(fold); } catch { /* an unresolvable pronoun matches nothing */ } resolved.set(got.node, ws); } return resolved.get(got.node); };
+  // the question's own pronoun ("he") is resolved to its referent's names (the thread's probe binding) before matching a frame's role
+  const wantNames = (w) => (w.pron && w.node ? stands(w) : w.pron && wordResolver ? (wordResolver(w.form) ?? []).map(fold) : w.names);
+  const FM = (want, got) => {
+    if (want.poss?.length && !(got.poss ?? []).some((p) => want.poss.includes(p))) return false;   // the question says whose
+    const wn = wantNames(want);
+    const direct = wn.length ? wn.some((n) => (got.names ?? []).includes(n) || got.head === n) : (got.head === want.head || (got.names ?? []).includes(want.head));
+    if (direct || !stands(got).length) return direct;
+    return wn.length ? wn.some((n) => stands(got).includes(n)) : stands(got).includes(want.head);
+  };
+  // every part of the action `g` names is filled in `f` by the same participant; a denial's "nobody" or "anything" names whoever or whatever filled it
+  const sameThing = (g, f) => g.roles.every((w) => !KARAKAS.includes(w.label) || f.roles.some((x) => x.label === w.label && ((g.neg && w.any) || FM(w, x))));
+  return { FM, sameThing };
+}
+
+// WHAT A LATER SENTENCE SAYS AGAINST AN EARLIER ONE: the same action, one affirmed and one denied, every participant the denial names in the affirmed
+// one (the rule answer() retracts by, and the same the other way round: said again after being denied). Nothing is decided here and nothing is erased;
+// the chat says it (found 2026-12-08: after "Kai didn't lend me a stapler" the earlier statement was dropped without a word).
+function revisions({ skip = null } = {}) {
+  const { sameThing } = matcher(), standing = (f) => !f.hedged && !(skip && skip.has(f.order)), out = [];
+  for (const list of S.byKriya.values()) for (const g of list.filter(standing)) for (const f of list.filter(standing)) {
+    if (f.order >= g.order || !!f.neg === !!g.neg) continue;
+    const [denial, said] = g.neg ? [g, f] : [f, g];
+    if (denial.roles.some((r) => KARAKAS.includes(r.label)) && sameThing(denial, said)) out.push({ order: f.order, by: g.order });
+  }
+  return out;
+}
+
 // `verb`: ask the same question with its action put as this lemma (the caller's near-verb test: organs/verb-equivalents.js standsIn). The question's own action is replaced in the READ, not in the
 // string, so no inflection is guessed; the hyperlexicon's synonyms of the question's own verb are not added (the caller is testing the verbs one at a time), and the reply says what was asked.
 function subtreeText(rows, id) {
@@ -683,19 +714,8 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
   let cands = (bare ? S.frames.map((f) => ({ f, viaSynonym: false })) : kriyas.flatMap((k) => (S.byKriya.get(k) ?? []).map((f) => ({ f, viaSynonym: k !== Q.kriya })))).filter(({ f }) => inScope(f));
   // POLARITY (opt-in: the book panel keeps its old answers): "Mina did not give Jonathan a book" is not a frame that says who gave. A frame answers a question of its own
   // polarity only, and an affirmed frame is RETRACTED by a later negated one about the same event (same action, every role the negated clause names filled by the same participant).
-  const resolved = new Map();   // node -> the folded words of the names of the referent a pronoun role stands for (this question only: what the user settles can change it)
-  const stands = (got) => { if (!got.pron || !got.node || !pronounResolver) return []; if (!resolved.has(got.node)) { let ws = []; try { ws = (pronounResolver(got.node) ?? []).flatMap((n) => String(n).split(" ")).map(fold); } catch { /* an unresolvable pronoun matches nothing */ } resolved.set(got.node, ws); } return resolved.get(got.node); };
-  // the question's own pronoun ("he") is resolved to its referent's names (the thread's probe binding) before matching a frame's role
-  const wantNames = (w) => (w.pron && wordResolver ? (wordResolver(w.form) ?? []).map(fold) : w.names);
-  const FM = (want, got) => {
-    if (want.poss?.length && !(got.poss ?? []).some((p) => want.poss.includes(p))) return false;   // the question says whose
-    const wn = wantNames(want);
-    const direct = wn.length ? wn.some((n) => (got.names ?? []).includes(n) || got.head === n) : (got.head === want.head || (got.names ?? []).includes(want.head));
-    if (direct || !stands(got).length) return direct;
-    return wn.length ? wn.some((n) => stands(got).includes(n)) : stands(got).includes(want.head);
-  };
+  const { FM, sameThing } = matcher();
   out.retracted = []; out.hedged = [];
-  const sameThing = (g, f) => g.roles.every((w) => !KARAKAS.includes(w.label) || f.roles.some((x) => x.label === w.label && FM(w, x)));
   // and by a later correction: "No, Kofi bought a kettle" takes back the LAST clause of the same action told before it, when the two share a participant in its role and differ otherwise
   const correctionOf = (f) => (S.byKriya.get(f.kriya) ?? []).find((g) => g.corrects && !g.neg && !g.hedged && inScope(g) && g.order > f.order && !sameThing(g, f)
     && g.roles.some((w) => KARAKAS.includes(w.label) && f.roles.some((x) => x.label === w.label && FM(w, x)))
@@ -792,6 +812,6 @@ async function answer(q, { upTo = null, limit = 12, polarity = false, neg = fals
 
 return {
   get S() { return S; }, get HL_HEAD() { return HL_HEAD; }, HL, EN, KARAKAS, PART, PERSPECTIVES,
-  ingest, wordProfile, tokenProfile, textProfile, answer, propositionsOf, egoGraph, clip, setClassOf: (fn) => { classOf = typeof fn === "function" ? fn : null; }, setPronounResolver: (fn) => { pronounResolver = typeof fn === "function" ? fn : null; }, setWordResolver: (fn) => { wordResolver = typeof fn === "function" ? fn : null; },
+  ingest, wordProfile, tokenProfile, textProfile, answer, revisions, propositionsOf, egoGraph, clip, setClassOf: (fn) => { classOf = typeof fn === "function" ? fn : null; }, setPronounResolver: (fn) => { pronounResolver = typeof fn === "function" ? fn : null; }, setWordResolver: (fn) => { wordResolver = typeof fn === "function" ? fn : null; },
 };
 }

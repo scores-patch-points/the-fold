@@ -68,10 +68,16 @@ export async function makeLangThread({ lang, hl = "http://127.0.0.1:1" } = {}) {
     if (!r.read?.wh) return gap("no_question_word", `The parser marks no interrogative word in this question (${languageName(lang)}); only questions that ask who, what, where, when, why or how are answered here.`);
     if (!r.read.gap) return gap("no_role", `The question word's role could not be read (${languageName(lang)}); nothing was answered.`);
     const top = r.answers.find((a) => !a.pronounOnly && a.answer?.length) ?? r.answers.find((a) => a.answer?.length);
+    // what would have answered was denied later: the later sentence is the reply, quoted (the caller says the earlier one beside it: against)
+    const denied = !top ? r.retracted?.at(-1) : null;
+    if (denied) return { question: q, type: "answer", handled: true, language: lang, text: `“${parse[denied.by].text}”`, evidence: [{ order: denied.by, sentence: parse[denied.by].text }] };
     if (!top) return gap("no_answer", `The ${languageName(lang)} text read so far holds no sentence that fills the role asked for.`);
     const spans = top.answer.map((x) => x.text).filter(Boolean);
     return { question: q, type: "answer", handled: true, language: lang, text: spans.join(" "), evidence: [{ order: top.order, sentence: top.sentence, address: top.address }], pronoun: top.pronounOnly || undefined, trace: r.read.gapVia ?? null };
   }
 
-  return { lang, say, ask, state: () => ({ language: lang, sentences: parse.length, parseBy: parser.by ?? null, gaps: ["pronouns are not bound (no gender prior for this language)", "no abbreviation list for sentence cuts"] }) };
+  /** against(sentence orders or sentences) -> the earlier sentence one of them goes against (engine.revisions), in the person's own words, or null */
+  const against = (rests) => (engine.S.ready ? engine.revisions().filter((x) => rests.has(x.by) || rests.has(parse[x.by]?.text)).map((x) => ({ order: x.order, text: parse[x.order]?.text })).at(-1) ?? null : null);
+
+  return { lang, say, ask, against, state: () => ({ language: lang, sentences: parse.length, parseBy: parser.by ?? null, gaps: ["pronouns are not bound (no gender prior for this language)", "no abbreviation list for sentence cuts"] }) };
 }
