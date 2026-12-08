@@ -13,6 +13,27 @@ Fold has always implied: **models are organs, the chat is the mouth, and
 nothing raw leaves the trust domain.** The model runs *in the tab*
 (WebLLM on WebGPU); Heimdall is embedded in the same server as the page.
 
+## The chat (this repository holds all of it)
+
+How the chat works lives here and nowhere else: the engine in [`chat/`](chat/), its screen in [`surface/`](surface/), and
+how it behaves in [`chat/settings.mjs`](chat/settings.mjs). Every program that offers this chat starts `bin/fold.mjs`,
+so they answer alike. What the engine stands on sits beside this repository, cloned from GitHub: `Zenodotus` (the reader's
+door and the library), `Panini`, `janus`, `penelope`, `pharos`, `khora`.
+
+```bash
+node bin/sync.mjs          # clone or fast-forward the siblings from GitHub
+```
+
+```bash
+node bin/fold.mjs          # http://127.0.0.1:8814/
+```
+
+This machine's own paths (language priors, parser models) go in `chat-settings.json` in the folder that holds these
+repositories; it is never committed. The chat words some replies with a local model (`gemma2:2b` unless `FOLD_MOUTH`
+says otherwise) and works without one.
+
+The sections below describe the in-browser chat (`fold-chat*.js`, `server.mjs`), a separate program in this repository.
+
 ## What this is
 
 LibreChat-style chat (artifacts, memory, search, agents) is the long game. But
