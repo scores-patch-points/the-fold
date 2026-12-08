@@ -7,7 +7,7 @@
 import { chat, serviceUrl, modelName } from "./models.mjs";
 
 const qs = (o) => new URLSearchParams(o).toString();
-const API = "https://en.wikipedia.org/w/api.php";
+const api = (wiki) => `https://${wiki}.wikipedia.org/w/api.php`;   // each language's own encyclopedia
 const low = (w) => String(w ?? "").toLowerCase();
 // words of asking that are not what is asked about (DECLARED, English)
 const ASKING = new Set(["tell", "know", "explain", "mean", "say", "describe", "give", "find", "like", "please", "word", "thing", "much", "many", "far", "first", "ten"]);
@@ -57,13 +57,13 @@ export async function sourceAnswer(question, opts) {
   try { return await look(question, opts); }
   catch (e) { return { ok: false, gap: e?.rate || String(e?.message).includes("429") ? "source_rate_limited" : e?.code === "FOLD_PRIVACY" ? "held_back_by_privacy" : "source_unreachable", why: String(e?.message ?? e).slice(0, 120), looked: [] }; }
 }
-async function look(question, { rows, getJson, split, thought = articleThought, pick = pickSentence, rank = embedRank }) {
-  const { names, content } = aboutWords(rows);
+async function look(question, { rows, getJson, split, thought = articleThought, pick = pickSentence, rank = embedRank, wiki = "en" }) {
+  const API = api(wiki), { names, content } = aboutWords(rows);
   const topic = [...new Set([...names, ...content])].join(" ");
   if (!topic) return { ok: false, gap: "nothing_to_look_up", looked: [] };
   const titles = [];
   const add = (t) => { if (t && !titles.includes(t)) titles.push(t); };
-  const guess = await thought(question);
+  const guess = wiki === "en" ? await thought(question) : null;   // the guess names English articles
   for (const q of [...new Set([guess, topic])].filter(Boolean)) {
     const j = await getJson(`${API}?${qs({ action: "query", list: "search", srsearch: q, srlimit: "4", format: "json", origin: "*" })}`);
     for (const x of j?.query?.search ?? []) add(x.title);
@@ -89,5 +89,5 @@ async function look(question, { rows, getJson, split, thought = articleThought, 
   // a sentence that points back ("It ...", "This ...") is given with the one before it
   const before = items.find((x) => x.title === hit.title && x.at === hit.at - 1);
   const quote = before && ["it", "this", "these", "they", "he", "she", "such"].includes(low(hit.text.split(" ")[0])) ? `${before.text} ${hit.text}` : hit.text;
-  return { ok: true, title: hit.title, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(hit.title.split(" ").join("_"))}`, quote, looked };
+  return { ok: true, title: hit.title, url: `https://${wiki}.wikipedia.org/wiki/${encodeURIComponent(hit.title.split(" ").join("_"))}`, quote, looked };
 }

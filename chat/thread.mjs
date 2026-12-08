@@ -32,6 +32,7 @@ import { voice } from "./mouth-voice.mjs";   // a local model, off unless FOLD_M
 import { modelName } from "./models.mjs";
 import { sourceAnswer } from "./source-answer.mjs";
 import { route, talk as modelTalk, markOf } from "./talk.mjs";
+import { pivot, wikiCode } from "./pivot.mjs";
 import { bindFromChain } from "./chain-who.mjs";   // who a pronoun is, where this binder said nobody and the reading chain holds someone
 import { makeLangThread } from "./thread-lang.mjs";
 import * as OUT from "./outcomes.mjs";   // what the person does after an answer a giver licensed: a push-back is a verdict, written to the log (outcomes.mjs)
@@ -1615,6 +1616,35 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     }
     return orGap ? unanswered : null;
   };
+  // WHAT THE CHAT CAN DO IN ANY LANGUAGE (pivot.mjs): the message is rendered into English only to decide and to compute; the reply is in the person's
+  // language, a source is their language's own Wikipedia, and the model's talk is checked on their language's rows. null: the fold's own reply stands.
+  const inTheirWords = async (text, lang, fold) => {
+    const p = await rowsOfFor(lang).catch(() => null); if (!p?.rowsOf) return null;
+    const theirs = p.rowsOf(text) ?? [], pv = await pivot(text, theirs), step = { step: "pivot", ...(pv.ok ? { english: pv.text } : { gap: pv.why }) };
+    if (!pv.ok) return null;
+    const en = parser.rowsOf(pv.text) ?? [], code = wikiCode(lang), name = languageName(lang), word = (r) => String(r.lemma ?? r.form).toLowerCase();
+    const reply = (x) => ({ question: text, tools: [], cites: [], handled: true, language: lang, foreign: true, trace: [step], ...x });
+    const worded = async (english) => { const t = await translate(english, lang); return t.ok ? t.text : english; };
+    // sums and dates: computed from the English rendering, said in their number and date forms
+    const sum = compute(pv.text) ?? calculate(en);
+    if (sum && !sum.error) { const v = sum.display ? await worded(sum.display) : sum.value.toLocaleString(code, { maximumFractionDigits: 9 }); return reply({ type: "calculation", text: `${v}.`, calc: { expression: sum.expression, value: v, by: "arithmetic" } }); }
+    const day = en.some((r) => ["day", "date"].includes(word(r))) ? dateIn(en, now()) : null;
+    if (day) return reply({ type: "time", text: `${day.toLocaleDateString(code, { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}.` });
+    const answered = fold?.handled && fold.type === "answer";
+    const to = await route({ message: pv.text, rows: en, reply: answered ? { type: "recall" } : fold ?? { type: "relational", handled: false }, spokeLast: talkLog.at(-1)?.voice === "model", before: talkLog.at(-1)?.you ?? "" });
+    if (to?.say === "ack") return null;
+    if (to?.say) return reply({ type: "self", from: "my own description", text: await worded(to.say === "reach" ? reachText() : selfText()) });
+    if (to?.talk) {
+      const t = await modelTalk({ message: text, shape: to.talk, history: talkLog.slice(-4), told: [], rowsOf: (x) => p.rowsOf(x) ?? [], split: (x) => splitSentences(x).map((c) => c.text), language: name });
+      if (t.ok) return reply({ type: to.talk === "told" ? "read" : "talk", text: t.text, voice: "model", model: t.model, mark: await worded(markOf(to.talk, t.model)), facts: fold?.facts ?? [], referents: [], sentences: fold?.sentences ?? 0 });
+    }
+    if (!answered && asksIn(text, lang) && know && en.some((r) => ["who", "whom", "what", "when", "where", "why", "how", "which"].includes(word(r)))) {
+      const w = await sourceAnswer(text, { rows: theirs, getJson: getJson ?? fetchJson, split: (x) => splitSentences(x).map((c) => c.text), wiki: code });
+      step.source = w.ok ? w.title : w.gap;
+      if (w.ok) return reply({ type: "answer", from: "Wikipedia", voice: "source", text: `Wikipedia, “${w.title}”: ${w.quote}`, evidence: [{ order: null, text: w.quote, given: "Wikipedia" }], cites: [given("Wikipedia", { id: w.title, url: w.url, quote: w.quote })] });
+    }
+    return null;
+  };
   const inOtherLanguage = async (text, lang, { attached, mouth = false }) => {
     const lt = await langThreadFor(lang), name = languageName(lang), step = { step: "language", language: lang, gap: lt.gap ? "no_codec" : null };
     let r = null;
@@ -1625,7 +1655,15 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       if (!r?.handled) r = (await askElsewhere(text, lang, { orGap: empty })) ?? r;
     } else if (!lt.gap) {
       const s = await lt.say(text), n = s?.sentences ?? 0;
-      r = { type: "read", handled: true, sentences: n, facts: [], referents: [], text: attached ? `I read it: ${n} ${n === 1 ? "sentence" : "sentences"}. What would you like to know about it?` : n ? "Noted." : "Noted, though I found nothing in it to hold." };
+      r = { type: "read", handled: true, sentences: n, facts: [], referents: [], text: attached ? `I read it: ${n} ${n === 1 ? "sentence" : "sentences"}. What would you like to know about it?` : n ? "I've noted that." : "I've noted that, though I found nothing in it to hold." };
+    }
+    if (!attached && !lt.gap && modelName() && (!process.env.FOLD_MOUTH_ASKED || mouth)) {
+      let richer = null; try { richer = await inTheirWords(text, lang, r); } catch (e) { console.error("in their words:", String(e?.message ?? e).slice(0, 160)); }
+      if (richer) {
+        talkLog.push({ you: text, it: richer.text, voice: richer.voice ?? null });
+        record("turn", { n: where.position(), said: text, reply: richer.text, kind: richer.type, handled: true, gap: null, about: [], cites: richer.cites.slice(0, 6), language: lang, drafted: null, translatedBy: null, asked_as: null, value: richer.calc?.value ?? null });
+        return richer;
+      }
     }
     if (!r) {
       // A CODEC THAT IS CATALOGUED BUT NOT INSTALLED IS NOT "NO CODEC" (as the reader's gate says it): the gap names the licence and the command that builds it
@@ -1724,7 +1762,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       try {
         const text = String(message ?? "").trim(), rows = parser.rowsOf(text) ?? [], own = parse.filter((p) => !givenAt.has(p.order) && !withdrawn.has(p.order)), last_ = talkLog.at(-1);
         const to = await route({ message: text, rows, reply: r, spokeLast: last_?.voice === "model", before: last_?.you ?? "", aboutTold: !!groundOf(rows, own.filter((p) => p.order < toldBefore), { given: () => false }) });
-        if (to?.say) spoken = { ...r, type: "self", handled: true, gap: null, from: "my own description", cites: [], evidence: [], text: to.say === "reach" ? reachText() : `${rows.some((x) => ["person", "human"].includes(String(x.lemma ?? x.form).toLowerCase())) ? "No. " : ""}${selfText()}` };
+        if (to?.say === "ack") spoken = { ...r, text: "Got it." };
+        else if (to?.say) spoken = { ...r, type: "self", handled: true, gap: null, from: "my own description", cites: [], evidence: [], text: to.say === "reach" ? reachText() : `${rows.some((x) => ["person", "human"].includes(String(x.lemma ?? x.form).toLowerCase())) ? "No. " : ""}${selfText()}` };
         else if (to?.talk) {
           opts?.onStatus?.("Thinking…");
           const names = new Set(own.flatMap((p) => p.rows.filter((x) => x.upos === "PROPN").map((x) => String(x.lemma ?? x.form).toLowerCase())));
