@@ -6,7 +6,7 @@
   "scripts": {
     "serve": "node bin/fold.mjs",
     "sync": "node bin/sync.mjs",
-    "test": "node --test",
+    "test": "node --import ./chat/test-env.mjs --test",
     "e2e": "node fold-e2e-falsify.mjs",
     "e2e:essay": "node fold-e2e-essay.mjs --mouth compose",
     "e2e:essay:ollama": "node fold-e2e-essay.mjs --mouth ollama",
