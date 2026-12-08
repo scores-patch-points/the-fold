@@ -31,7 +31,7 @@ import { slotOfGloss, clausesFor, openSlot, fitSlot } from "./slot.mjs";
 import { voice } from "./mouth-voice.mjs";   // a local model, off unless FOLD_MOUTH names one: it may word a verdict or nominate a thought, gated
 import { modelName } from "./models.mjs";
 import { sourceAnswer } from "./source-answer.mjs";
-import { route, talk, markOf } from "./talk.mjs";
+import { route, talk as modelTalk, markOf } from "./talk.mjs";
 import { bindFromChain } from "./chain-who.mjs";   // who a pronoun is, where this binder said nobody and the reading chain holds someone
 import { makeLangThread } from "./thread-lang.mjs";
 import * as OUT from "./outcomes.mjs";   // what the person does after an answer a giver licensed: a push-back is a verdict, written to the log (outcomes.mjs)
@@ -1728,7 +1728,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         else if (to?.talk) {
           opts?.onStatus?.("Thinking…");
           const names = new Set(own.flatMap((p) => p.rows.filter((x) => x.upos === "PROPN").map((x) => String(x.lemma ?? x.form).toLowerCase())));
-          const t = await talk({ message: text, shape: to.talk, history: talkLog.slice(-4), told: own.filter((p) => p.order < toldBefore).map((p) => p.text), names, rowsOf: (x) => parser.rowsOf(x) ?? [], split: (x) => splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text), persona, onPart: opts?.onPart });
+          const t = await modelTalk({ message: text, shape: to.talk, history: talkLog.slice(-4), told: own.filter((p) => p.order < toldBefore).map((p) => p.text), names, rowsOf: (x) => parser.rowsOf(x) ?? [], split: (x) => splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text), persona, onPart: opts?.onPart });
           const step = { step: "talk", shape: to.talk, refused: t.refused?.length ?? 0, why: (t.refused ?? []).slice(0, 3).map((x) => x.why) };
           if (t.ok) spoken = { ...r, type: to.talk === "told" ? "read" : "talk", handled: true, gap: null, text: t.text, voice: "model", model: t.model, mark: markOf(to.talk, t.model), cites: [], evidence: [], from: null, trace: [...(r.trace ?? []), step] };
           else r = { ...r, trace: [...(r.trace ?? []), { ...step, gap: t.why }] };
