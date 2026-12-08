@@ -1,0 +1,23 @@
+// talk.test.mjs — which messages call for the model's talk, and what of its talk may be shown. Rows are written out here as the reader gives them;
+// talk-reader.test.mjs runs the same through the real reader.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { pieces, markOf, route } from "./talk.mjs";
+
+test("a reply of the model's own is marked, and a draft says to check it", () => {
+  assert.match(markOf("advice", "gemma2:2b"), /gemma2:2b's own words, not checked/);
+  assert.match(markOf("make", "gemma2:2b"), /draft .*Check the details/);
+});
+test("markup is stripped and bullets kept", () => {
+  const p = pieces("**Try this:**\n* Soak the rice.\n\n- Fry it.", (x) => [x]);
+  assert.deepEqual(p.map((x) => (x.parts.length ? `${x.bullet}${x.parts.join(" ")}` : "")), ["Try this:", "• Soak the rice.", "", "• Fry it."]);
+});
+test("what was computed or recalled stands, whatever the message looks like", async () => {
+  for (const type of ["calculation", "time", "recall", "correction"]) assert.equal(await route({ message: "x", rows: [{ id: 1, head: 0, form: "go", lemma: "go", upos: "VERB", feats: "Mood=Imp" }], reply: { type, handled: true }, thought: async () => "advice" }), null);
+});
+test("a question about what was told is never handed to the model's guess", async () => {
+  let asked = 0;
+  const rows = [{ id: 1, head: 0, form: "where", lemma: "where", upos: "ADV" }, { id: 2, head: 1, form: "?", upos: "PUNCT" }];
+  assert.equal(await route({ message: "where?", rows, reply: { type: "identity", handled: false }, aboutTold: true, spokeLast: true, thought: async () => { asked++; return "small_talk"; } }), null);
+  assert.equal(asked, 0);
+});

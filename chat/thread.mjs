@@ -31,6 +31,7 @@ import { slotOfGloss, clausesFor, openSlot, fitSlot } from "./slot.mjs";
 import { voice } from "./mouth-voice.mjs";   // a local model, off unless FOLD_MOUTH names one: it may word a verdict or nominate a thought, gated
 import { modelName } from "./models.mjs";
 import { sourceAnswer } from "./source-answer.mjs";
+import { route, talk, markOf } from "./talk.mjs";
 import { bindFromChain } from "./chain-who.mjs";   // who a pronoun is, where this binder said nobody and the reading chain holds someone
 import { makeLangThread } from "./thread-lang.mjs";
 import * as OUT from "./outcomes.mjs";   // what the person does after an answer a giver licensed: a push-back is a verdict, written to the log (outcomes.mjs)
@@ -181,6 +182,8 @@ function dated(rows) {
 // small talk: closed-class words only, and only when the whole message is short
 // WHAT THE CHAT IS, SAID FROM WHAT IS RUNNING (it used to say "there is no language model in me" while one was wording the replies)
 export const helpText = (model = modelName()) => `I can tell you the date and the time, do arithmetic, define words, look up well-known people, and remember what you tell me and answer questions about it. ${model ? `A small language model on this computer (${model}) words some of my replies.` : "I can't write, research or act on requests, and there's no language model in me."}`;
+export const reachText = (mode = netMode()) => `${mode === "local" ? "Not at the moment: your privacy setting keeps everything on this computer." : "Only to look things up: I can read Wikipedia, Wikidata and Wiktionary, and I name the source when I do."} I remember what you tell me in this chat. I can't open pages you point me to, see or hear anything, or do anything outside this chat.`;
+const netMode = () => { try { return JSON.parse(process.env.FOLD_NET ?? "{}").mode ?? "internet"; } catch { return "internet"; } };
 export const selfText = (model = modelName()) => `I'm a program that reads what you tell me into a map of who did what to whom, and answers from it. ${model ? `A small language model on this computer (${model}) words some of my replies; what I state as fact comes from what you've told me, from sources I name (English Wiktionary, Wikidata, Wikipedia) or from calculation.` : "There is no language model in me: I only know what you've said, plus English Wiktionary, Wikidata and Wikipedia when I have to look something up, and I say when I do."}`;
 // the English reader's small-talk table (a declared parameter of the English reader, one place): word -> the social reply. Authored chrome.
 const SMALL = [[["hello", "hi", "hey", "greeting"], "Hello."], [["thank", "thanks"], "You're welcome."], [["bye", "goodbye"], "Goodbye."], [["help"], helpText]];
@@ -1560,6 +1563,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     return out;
   };
   let booksJust = null;
+  const talkLog = [];   // what was said both ways, as shown: the model's talk follows on from it
   let figureNow = null;   // who a name fold last answered with, and the books' sentences about them
   // A FILE (or a very long pasted text) IS READ AS CONTENT, never taken for something said to the chat: seen 2026-12-05, a 6,000-letter attachment answered
   // "We haven't talked about anything yet." It goes in as its own source's words, and what it speaks of most is said back; no model is handed it.
@@ -1714,8 +1718,25 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     // asked of a name that was only ever told as someone's owner, an answer about the one they own is not an answer about them
     if (process.env.FOLD_GROUND && !filed && !shelf && !story && !named && !plain && r?.handled !== false && String(message ?? "").trim().endsWith("?")) { const o = onlyAsOwner(parser.rowsOf(String(message).trim()) ?? [], parse.filter((p) => !givenAt.has(p.order))); if (o) r = { ...r, type: "identity", handled: false, gap: "in_ground", text: `You haven't told me that about ${o.name}. What you did tell me: ${o.sentences.map((t) => `“${t}”`).join(" ")}`, cites: [{ label: "what you told me" }] }; }
     if (!filed && !shelf && !story && !named && !books && !plain) r = await withPhrase(r, String(message ?? "").trim(), parsedBefore);
+    // THE MODEL'S TALK (talk.mjs): where a message calls for open talk, advice or writing, the model words the reply, marked as its own and checked
+    let spoken = null;
+    if (r && modelName() && (!process.env.FOLD_MOUTH_ASKED || opts?.mouth) && !opts?._inner && !r.slot && !filed && !shelf && !story && !books && !plain) {
+      try {
+        const text = String(message ?? "").trim(), rows = parser.rowsOf(text) ?? [], own = parse.filter((p) => !givenAt.has(p.order) && !withdrawn.has(p.order)), last_ = talkLog.at(-1);
+        const to = await route({ message: text, rows, reply: r, spokeLast: last_?.voice === "model", before: last_?.you ?? "", aboutTold: !!groundOf(rows, own.filter((p) => p.order < toldBefore), { given: () => false }) });
+        if (to?.say) spoken = { ...r, type: "self", handled: true, gap: null, from: "my own description", cites: [], evidence: [], text: to.say === "reach" ? reachText() : `${rows.some((x) => ["person", "human"].includes(String(x.lemma ?? x.form).toLowerCase())) ? "No. " : ""}${selfText()}` };
+        else if (to?.talk) {
+          opts?.onStatus?.("Thinking…");
+          const names = new Set(own.flatMap((p) => p.rows.filter((x) => x.upos === "PROPN").map((x) => String(x.lemma ?? x.form).toLowerCase())));
+          const t = await talk({ message: text, shape: to.talk, history: talkLog.slice(-4), told: own.filter((p) => p.order < toldBefore).map((p) => p.text), names, rowsOf: (x) => parser.rowsOf(x) ?? [], split: (x) => splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text), persona, onPart: opts?.onPart });
+          const step = { step: "talk", shape: to.talk, refused: t.refused?.length ?? 0, why: (t.refused ?? []).slice(0, 3).map((x) => x.why) };
+          if (t.ok) spoken = { ...r, type: to.talk === "told" ? "read" : "talk", handled: true, gap: null, text: t.text, voice: "model", model: t.model, mark: markOf(to.talk, t.model), cites: [], evidence: [], from: null, trace: [...(r.trace ?? []), step] };
+          else r = { ...r, trace: [...(r.trace ?? []), { ...step, gap: t.why }] };
+        }
+      } catch (e) { console.error("talk:", String(e?.message ?? e).slice(0, 200)); }
+    }
     // FOLD_MOUTH_ASKED: a host with a switch for the voice. The model then words a reply only for a message that asks for it
-    let shown = await (modelName() && (!process.env.FOLD_MOUTH_ASKED || opts?.mouth) && !opts?._inner && !r?.slot && !filed && !shelf && !story && !books && !plain ? voice(r, String(message ?? "").trim(), { onPart: opts?.onPart, persona, parse: parse.filter((p) => !givenAt.has(p.order) && !withdrawn.has(p.order)), cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x), dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }) : r);
+    let shown = spoken ?? await (modelName() && (!process.env.FOLD_MOUTH_ASKED || opts?.mouth) && !opts?._inner && !r?.slot && !filed && !shelf && !story && !books && !plain ? voice(r, String(message ?? "").trim(), { onPart: opts?.onPart, persona, parse: parse.filter((p) => !givenAt.has(p.order) && !withdrawn.has(p.order)), cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x), dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }) : r);
     // a reply that went without a source because of the privacy setting says so (here, not in the server, so that the log holds it)
     const held = (door?.heldBack() ?? 0) - heldAtStart;
     if (shown && shown.handled === false && held > 0 && !String(shown.text).includes("local only")) shown = { ...shown, text: `${shown.text} (Your privacy settings held back ${held === 1 ? "a lookup" : `${held} lookups`}.)` };
@@ -1728,6 +1749,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (turnSeen && shown && !opts?._inner) record("turn", { n: turnSeen.n, said: turnSeen.said, reply: shown.text ?? "", kind: shown.type, handled: shown.handled !== false, gap: shown.gap ?? null, about: turnSeen.about, cites: (shown.cites ?? []).slice(0, 6),
       asked_as: ["question", "calculation"].includes(shown.acts?.working) || turnSeen.said.endsWith("?") ? (shown.trace?.find((x) => x.step === "ellipsis")?.read_as ?? turnSeen.said) : null, value: shown.calc?.value ?? null,
       drafted: turnSeen.drafted === (shown.text ?? "") ? null : turnSeen.drafted });
+    if (shown?.text && !opts?._inner) { talkLog.push({ you: String(message ?? "").trim(), it: shown.text, voice: shown.voice ?? null }); if (talkLog.length > 12) talkLog.shift(); }
     return shown ? { ...shown, language: shown.language ?? "eng" } : shown;
   };
   return { id, discourse: () => { const v = ideation?.view?.() ?? null; return theoryOf({ ledger, claims: v?.claims ?? [], claimsOn: !!v?.on, state: snapshot(), threadId: id, learned: { rows: outcomeBook.rows(), ...OUT.metaView(outcomeBook, { seed: OUT.seedOf(id) }) } }); }, ledger: () => ledger.slice(), say: serial(say), ask: serial(ask), turn: serial(turnCompared), setPersona, engine, bindings, participants, compareDone: () => cmpChain, ideation, doors: () => doors.list(), state: () => ({ id, where: where.snapshot(), sentences: parse.length, referents: cast?.referents?.length ?? 0, text, janus: janus?.on ? "on" : (janus?.why ?? "not mounted"), compare: compareState(), priors: { nameGender: nameGenderGap ?? (nameGender && !nameGender.missing ? "loaded: titles, dictionary given-name senses, Wikidata given-name snapshot" : "loaded"), language: READING.readerFor ? "asked before a message is read (reading.js readerFor): a language it places that is not English, a language no codec reads, or a script no prior holds is a typed gap and nothing is read; a message it cannot place is read as this thread's declared English and the trace says so" : "not asked: readerFor is not in this checkout, so every message is read as English as before", corrections: !genderMod?.readCorrections ? "not remembered: the given-name prior (native/adapters/text/gender-of-words.js) is not in this checkout" : !log ? "not remembered: this thread has no log" : `${corrections?.size ?? 0} remembered from the log (what you told me in earlier threads)`, verbEquivalence: !verbOrgan ? "the verb-equivalents organ is not in this checkout" : verbEmbed ? "on (an embedder was handed in)" : embedMod ? "on demand, when the exact verb finds nothing: needs the local embedder (ollama nomic-embed-text); without it the trace says so and no verb is substituted" : "no embedder module" } }) };

@@ -5,6 +5,8 @@
 .answer.gap { color: var(--ink2); }
 .working { color: var(--mut); font-size: var(--fs-sm); }
 .taken { margin-top: 4px; color: var(--mut); font-size: var(--fs-sm); font-style: italic; }
+/* a reply in the model's own words carries a bar and a line saying so */
+.model-mark { margin-top: 6px; padding: 1px 0 1px 8px; border-left: 3px solid var(--accent); color: var(--mut); font-size: var(--fs-sm); }
 .prov h4 { margin: 8px 0 2px; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--mut); }
 .prov div { margin: 2px 0; overflow-wrap: anywhere; }
 .prov code { font-family: var(--mono); font-size: .95em; }
