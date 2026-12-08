@@ -74,6 +74,7 @@ const ASK = Object.freeze({
   told: "The person just told you something. React in one or two short sentences to what they said, and you may ask one question about it. Do not repeat it back word for word, and add nothing they did not say.",
 });
 
+const bare = (t) => String(t ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");   // regex-ok: letters and digits apart, any script
 /** the draft's lines and sentences, markup stripped (the screen shows plain text) */
 export function pieces(text, split) {
   const lines = String(text ?? "").split("\n").map((l) => l.split("**").join("").trimEnd());
@@ -85,9 +86,15 @@ export function pieces(text, split) {
 }
 
 /** why a sentence may not be shown, or null. said: the words the person has typed in this chat (lower case); names: the people and things they told of */
-export function refusal(rows, { said, names = new Set(), shape }) {
+export function refusal(rows, { said, names = new Set(), shape, universal = false }) {
   const words = rows.filter((r) => r.upos !== "PUNCT"); if (!words.length) return null;
   if (shape === "make") return null;   // a draft speaks as whoever sends it; it is shown as a draft to be checked
+  // in a language the English lists below do not cover, only the universal marks are checked: a past life of its own, and a name or figure nobody gave
+  if (universal) {
+    if (words.some((r) => first(r) && String(r.deprel).startsWith("nsubj")) && words.some((r) => feats(r).includes("Tense=Past") && feats(r).includes("Person=1"))) return "a life or experience of its own";
+    if (rows.at(-1)?.form !== "?" && words.some((r) => (r.upos === "PROPN" || r.upos === "NUM") && !said.has(String(r.form).toLowerCase()) && !said.has(low(r)))) return "a name or a figure nobody gave, stated as fact";
+    return null;
+  }
   const question = rows.at(-1)?.form === "?";
   const at = (id) => words.find((r) => r.id === id);
   const kids = (v) => words.filter((r) => r.head === v?.id);
@@ -121,9 +128,9 @@ export function refusal(rows, { said, names = new Set(), shape }) {
 }
 
 /** talk({ message, shape, history: [{ you, it }], told: [sentences], names, rowsOf, split, persona, onPart }) -> { ok, text, refused: [{ text, why }], model } */
-export async function talk({ message, shape, history = [], told = [], names = new Set(), rowsOf, split, persona = null, onPart = null, generate = chat }) {
+export async function talk({ message, shape, history = [], told = [], names = new Set(), rowsOf, split, persona = null, onPart = null, generate = chat, language = null }) {
   const model = modelName(); if (!model) return { ok: false, why: "no model" };
-  const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, told.length ? `What the person has told you in this chat:\n${told.slice(-8).map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social].filter(Boolean).join("\n\n");
+  const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, told.length ? `What the person has told you in this chat:\n${told.slice(-8).map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social, language ? `Reply in ${language}.` : null].filter(Boolean).join("\n\n");
   const turns = history.slice(-4).flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]);
   // the instructions go with the person's words: not every small model takes a system message of its own
   const messages = [...turns, { role: "user", content: `${system}\n\nThe person says: ${message}` }];
@@ -134,7 +141,7 @@ export async function talk({ message, shape, history = [], told = [], names = ne
   const refused = [], out = [];
   for (const p of pieces(draft, split)) {
     if (!p.parts.length) { out.push(""); continue; }
-    const kept = p.parts.filter((s) => { const why = refusal(rowsOf(s) ?? [], { said, names, shape }); if (why) refused.push({ text: s, why }); return !why; });
+    const kept = p.parts.filter((s) => { const why = bare(s) === bare(message) ? "your own words said back" : refusal(rowsOf(s) ?? [], { said, names, shape, universal: !!language }); if (why) refused.push({ text: s, why }); return !why; });
     if (kept.length) { const line = `${p.bullet}${kept.join(" ").trim()}`; out.push(line); onPart?.(line); }
   }
   let text = out.join("\n").trim();
@@ -158,7 +165,8 @@ export async function route({ message, rows, reply, spokeLast = false, aboutTold
   if (shape === "self" || shape === "reach") return { say: shape };
   if (STANDS.has(reply?.type)) return null;
   if (shape === "advice" || shape === "make" || shape === "about-me") return { talk: shape };
-  if (reply?.type === "read") return { talk: "told" };
+  // told something: a reaction where it is about the speaker; a plain telling about others is taken in without a performance
+  if (reply?.type === "read") return rows.some((r) => feats(r).includes("Person=1")) ? { talk: "told" } : { say: "ack" };
   const words = rows.filter((r) => r.upos !== "PUNCT");
   const asksTold = aboutTold && rows.at(-1)?.form === "?";
   const failed = reply?.handled === false || reply?.type === "clarify";
