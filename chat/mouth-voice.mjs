@@ -28,6 +28,8 @@ export async function voice(r, question, { parse, cast, refForms, rowsOf, dir, p
   const yes = r.type === "answer" && r.text?.startsWith("Yes: you told me"), no = r.type === "answer" && r.text?.startsWith("No: you told me"), unsaid = r.handled === false && String(question).trim().endsWith("?");
   const heard = r.type === "read" || r.text === "Noted." || r.text === "Okay.";   // being told something: no more "Noted." if the model can say it better and pass
   if (!yes && !no && !unsaid && !heard) return r;
+  // a reply that shows what was told is not reworded: "I don't know, but ..." in front of the answer was the model's, and wrong
+  if (r.gap === "in_ground") return r;
   try {
     LOADED ??= load(dir); const { M, E, C, W, P, h } = await LOADED;
     // the part of a chosen persona's prompt that bears on this moment, and nothing else of it

@@ -30,6 +30,7 @@ import { openPhraseMemory } from "./phrase-memory.mjs";
 import { slotOfGloss, clausesFor, openSlot, fitSlot } from "./slot.mjs";
 import { voice } from "./mouth-voice.mjs";   // a local model, off unless FOLD_MOUTH names one: it may word a verdict or nominate a thought, gated
 import { modelName } from "./models.mjs";
+import { sourceAnswer } from "./source-answer.mjs";
 import { bindFromChain } from "./chain-who.mjs";   // who a pronoun is, where this binder said nobody and the reading chain holds someone
 import { makeLangThread } from "./thread-lang.mjs";
 import * as OUT from "./outcomes.mjs";   // what the person does after an answer a giver licensed: a push-back is a verdict, written to the log (outcomes.mjs)
@@ -605,6 +606,16 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       return x ? { title: x.title, text: x.text, evidence: { order: null, text: x.text, given: `the corpus, ${x.title}` }, cite: given(`the corpus, ${x.title}`, { id: x.address, quote: x.text }) } : null;
     };
     const giverJson = getJson ?? fetchJson, sentenceCut = (x) => splitSentences(x, { abbreviations: abbr(x) }).map((c) => c.text);
+    // A QUESTION ABOUT THE WORLD, IN A SOURCE'S OWN SENTENCES (source-answer.mjs). Only with a local model, which steers the search; without one the chat looks things up as before.
+    const worldAnswer = async () => {
+      if (!modelName() || !know) return null;
+      opts.onStatus?.("Looking it up on Wikipedia…");
+      const w = await sourceAnswer(q, { rows: outward(), getJson: giverJson, split: sentenceCut });
+      trace.push({ step: "source", ok: w.ok, ...(w.ok ? { title: w.title } : { gap: w.gap }), looked: (w.looked ?? []).slice(0, 4) });
+      if (w.ok) { lastTopic = { name: w.title }; remember(w.title); const out = done({ type: "answer", handled: true, from: "Wikipedia", voice: "source", text: `From Wikipedia's article “${w.title}”: ${w.quote}`, evidence: [{ order: null, text: w.quote, given: "Wikipedia" }], cites: [given("Wikipedia", { id: w.title, url: w.url, quote: w.quote })] }); last = out; return out; }
+      const said = w.gap === "source_rate_limited" ? "Wikipedia asked me to slow down, so I couldn't look. Try again in a minute." : w.gap === "held_back_by_privacy" ? "Your privacy settings keep me from looking that up." : w.gap === "source_unreachable" ? "I couldn't reach Wikipedia." : w.looked?.length ? `I looked on Wikipedia (${w.looked.slice(0, 3).map((t) => `“${t}”`).join(", ")}) and found no sentence that answers that.` : "I looked on Wikipedia and found nothing on that.";
+      return done({ type: "relational", handled: false, gap: w.gap, text: said, cites: [] });
+    };
     // the marks of this ask, as a key for the record of how asks like it went (outcomes.mjs): what the reader saw, never what was said
     const askSig = () => { const w = qRows.find((r) => WH.has(lemma(r))), head = qRows.find((r) => r.upos === "PROPN") ?? qRows.find((r) => r.upos === "NOUN"); return OUT.signatureOf({ wh: w ? lemma(w) : "?", cop: qRows.some((r) => r.deprel === "cop"), upos: head?.upos ?? "?", caps: !!head && head.form[0] !== head.form[0].toLowerCase() }); };
     /** a name the thread has not met: the person door (Wikidata), as a candidate a giver licenses */
@@ -719,9 +730,14 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       // "define ephemeral" (the English reader's declared verb): the dictionary is the door that fills it
       if (root && lemma(root) === "define") { const word = qRows.find((r) => r.head === root.id && r.upos !== "PUNCT") ?? qRows.find((r) => r.id > root.id && r.upos !== "PUNCT" && r.upos !== "DET");
         if (word) { const out = await callDoor("define", lemma(word)); return done({ type: "definition", handled: out.ok, gap: out.ok ? null : out.gap, text: out.text, cites: out.cites ?? [] }); } }
+      // "tell me about X", "explain inflation": asked for what a source says. "tell me a joke" is not (a thing to be made, "a ...").
+      if (root && ["tell", "explain", "describe"].includes(lemma(root)) && nominal.length) {
+        const about = qRows.some((r) => r.deprel === "case" && lemma(r) === "about"), made = qRows.some((r) => r.head === root.id && r.deprel === "obj" && qRows.some((d) => d.head === r.id && d.upos === "DET" && ["a", "an"].includes(lemma(d))));
+        if ((about || (lemma(root) !== "tell" && !made)) && !groundOf(qRows, parse, { given: (o) => givenAt.has(o) })) { const w = await worldAnswer(); if (w) return w; }
+      }
       if (!nominal.length && !pronounObj) return goOn();
       if (!nominal.length && pronounObj) { if (pending) return ask(pending.question, { onStatus: opts.onStatus }); if (lastTopic) return goOn(); return done({ type: "request", handled: true, text: "There's nothing I'm missing right now. When I can't answer something I go and look for it myself, so ask me something and I will." }); }
-      if (propn && know) { const r = await reference(nameChunk(propn)); return r ?? done({ type: "request", handled: false, gap: lastOut?.gap ?? "no_door", text: lastOut?.text ?? "I could not find out." }); }
+      if (propn && know) { const w = await worldAnswer(); if (w?.handled) return w; const r = await reference(nameChunk(propn)); return r ?? done({ type: "request", handled: false, gap: lastOut?.gap ?? "no_door", text: lastOut?.text ?? "I could not find out." }); }
       const hint = await codeHint(q);
       if (hint?.data) {   // OFFER, never run: the user's yes is the consent
         asked = { kind: "code", sentence: q }; trace.push({ step: "code_offer", mark: hint.mark, score: hint.score, nearest: hint.nearest?.name ?? null });
@@ -790,13 +806,17 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       return done({ type: "time", handled: true, text: t, cites: [given("this computer's clock", { quote: d.toString() })] });
     }
     // self, without a persona: "who are you?" ("u" is the one alias of "you" the reader cannot tag). What the system IS is code-given, and says so.
-    if (wh && WH.has(lemma(wh)) && qRows.some(isYou)) {
+    const askedOfYou = (r) => r.deprel === "nsubj" && qRows.some((x) => x.head === r.head && x.deprel === "aux" && ["can", "could", "would", "will"].includes(String(x.lemma ?? x.form).toLowerCase())) && qRows.some((v) => v.id === r.head && ["tell", "explain", "describe", "say"].includes(lemma(v)));
+    if (wh && WH.has(lemma(wh)) && qRows.some((r) => isYou(r) && !askedOfYou(r))) {
       trace.push({ step: "self", giver: "the system's own description (code)" });
       return done({ type: "self", handled: true, from: "my own description", text: selfText() });
     }
     // "what does serendipity mean?": a word's meaning, from the dictionary on this machine (no outside call, and a rare word is what a definition is for)
     { const rt = qRows.find((r) => r.head === 0 && r.upos !== "PUNCT"), subj = rt && DEFINE_VERBS.has(lemma(rt)) && wh && lemma(wh) === "what" ? (qRows.find((r) => r.head === rt.id && String(r.deprel).startsWith("nsubj") && !isYou(r) && r.upos !== "PRON") ?? qRows.find((r) => r.head === rt.id && ["compound", "xcomp", "obj"].includes(r.deprel) && r.upos !== "PRON" && r.upos !== "AUX" && !isYou(r) && lemma(r) !== "what")) : null;
-      if (subj && know) { trace.push({ step: "define", word: lemma(subj) }); const out = await callDoor("define", lemma(subj)); return done({ type: "definition", handled: out.ok, gap: out.ok ? null : out.gap, text: out.text, cites: out.cites ?? [] }); } }
+      // "what does the word ephemeral mean?" asks about the word named beside "word"
+      const mentioned = subj && ["word", "term", "phrase", "expression"].includes(lemma(subj)) ? qRows.find((r) => r.head === subj.id && ["appos", "compound", "nmod", "flat", "amod"].includes(String(r.deprel).split(":")[0])) : null;
+      const target = mentioned ?? subj;
+      if (subj && know) { trace.push({ step: "define", word: lemma(target) }); const out = await callDoor("define", lemma(target)); return done({ type: "definition", handled: out.ok, gap: out.ok ? null : out.gap, text: out.text, cites: out.cites ?? [] }); } }
     // A FACT A GIVER HOLDS AS DATA (givens.mjs): who discovered it, what its capital is, how tall it is, how old someone was, who was born first, when someone's wife died. Asked only about things the
     // user has not spoken of (what was said here is answered from the thread); a giver that does not hold it leaves the question to the ordinary routes.
     const toldWords = () => new Set(parse.filter((p) => !givenAt.has(p.order)).flatMap((p) => p.rows.filter((r) => r.upos === "PROPN" || r.upos === "NOUN").map((r) => String(r.form).toLowerCase())));
@@ -913,6 +933,10 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         }
         const mine = qRows.find((r) => r.head === tgt.id && r.deprel === "nmod:poss" && r.upos === "PRON" && ["1", "2"].includes(featsOf(r.feats).Person));
         if (mine) return done({ type: "identity", handled: false, gap: "not_told", text: `I haven't been told ${featsOf(mine.feats).Person === "1" ? "your" : "my"} ${tgt.form}.` });
+        const ground = tgt.upos === "NOUN" ? groundOf(qRows, parse, { given: (o) => givenAt.has(o) }) : null;
+        if (ground) return done({ type: "identity", handled: false, gap: "in_ground", text: groundGap(ground), evidence: ground.sentences.slice(-3).map((t) => ({ text: t })) });
+        // "a prime number", "the tallest mountain on Earth": the words around the noun are part of what is asked, so the noun alone is never looked up
+        if (tgt.upos === "NOUN" && qRows.some((r) => r.head === tgt.id && ["amod", "compound", "nmod"].includes(r.deprel))) { const w = await worldAnswer(); if (w) return w; }
         if (know && tgt.upos === "NOUN") {   // what a thing IS: the opening of the article about it, and the dictionary's sense, each named
           const d = await tool("define", { word: lemma(tgt) }, () => know.lookup(lemma(tgt))); trace.push({ step: "definition", giver: d.source?.label ?? "English Wiktionary" });
           const opening = await wikiOpening(giverJson, lemma(tgt), 1, sentenceCut);
@@ -1005,7 +1029,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     const saysSomething = qRows.some((r) => !["PRON", "AUX", "PUNCT", "DET", "ADP", "SCONJ", "CCONJ", "PART"].includes(r.upos));   // a question word counts here: "where is she?" asks something, so an unbound "she" is asked about
     // READABLE before anything leaves: the user's words go to an outside service only if the reader knows them (a name, a number, or a word its part-of-speech prior holds). A message in
     // another language or a spelling the reader has never seen is not a question about the world the chat can research: it stays here (and it is a privacy line, not only a quality one).
-    const known = (r) => { const c = classifyWord(String(r.form).toLowerCase(), { posPrior: pr.posPrior }); return !!c?.found && c.total > 0; };
+    const known = (r) => [r.form, r.lemma].filter(Boolean).some((w) => !!classifyWord(String(w).toLowerCase(), { posPrior: pr.posPrior })?.found);
     const unreadable = topicRows.filter((r) => r.upos !== "PROPN" && r.upos !== "NUM" && !known(r));
     const looked = []; let lookedOk = false;
     // "Can you share some basic knowledge on Git?": the "you" of a request is who is asked, not what is asked about (and "tell me" names who gets it), so neither makes the question about us. DECLARED, English: the modals that open such a request.
@@ -1024,6 +1048,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (!a.answers?.length && topic && !aboutUs && !allKnown && foreign) trace.push({ step: "no_research", why: `words the reader does not know: ${unreadable.map((r) => r.form).join(", ")}`, unreadable: unreadable.length });
     // a yes/no question that names nobody and nothing by name ("is the course worth doing?") is not something an encyclopedia settles: a sentence found by its words would "confirm" what it never said
     const namesNothing = !wh && !outward().some((r) => r.upos === "PROPN");
+    const aboutKind = qRows.some((r) => String(r.deprel).startsWith("nsubj") && r.upos === "NOUN" && (qRows.some((d) => d.head === r.id && d.upos === "DET" && ["a", "an"].includes(lemma(d))) || (featsOf(r.feats).Number === "Plur" && !qRows.some((d) => d.head === r.id && ["det", "nmod:poss"].includes(d.deprel)))));
+    if (!a.answers?.length && topic && !aboutUs && !allKnown && !foreign && namesNothing && aboutKind) { const w = await worldAnswer(); if (w) return w; }
     if (!a.answers?.length && topic && !aboutUs && !allKnown && !foreign && namesNothing) trace.push({ step: "no_research", why: "a yes/no question with no name in it" });
     if (!a.answers?.length && topic && !aboutUs && !allKnown && !foreign && !namesNothing) {   // NOT KNOWING: the doors that declare this gap's shape go and read, and the question is asked again
       // WHEN OR WHERE someone was born or died is a datum Wikidata holds under a declared property: ask for it before reading pages for it
@@ -1034,6 +1060,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
         if (w.ok) { const out = done({ type: "answer", handled: true, text: w.text, cites: w.cites }); last = out; return out; }
         trace.push({ step: "life_event", gap: w.gap });
       }
+      const sourced = await worldAnswer(); if (sourced) return sourced;
       const fill = doors.fillers("no_answer"); trace.push({ step: "research", gap: "no_answer", doors: fill, topic });
       for (const dn of fill) {
         if (dn === "hunt") {   // the hunt answers, or says exactly why it could not; only a question it cannot hunt at all falls through to the plain search
