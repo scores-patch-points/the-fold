@@ -18,6 +18,7 @@ test("what to do", T, () => {
 test("about the program", T, () => {
   for (const t of ["Are you a human?", "Which model are you running?"]) assert.equal(shape(t), "self", t);
   assert.equal(shape("Can you browse the web?"), "reach");
+  assert.equal(shape("What can you do?"), "help");
   assert.equal(shape("Do you enjoy gardening?"), "about-me");
 });
 test("asked of a source or of what was told: no talk called for", T, () => {

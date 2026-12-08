@@ -30,3 +30,4 @@ test("what was said, whole or in part: yes", T, async () => {
   assert.equal(await verdict(mail, "Did Wen email the report to Ravi on Friday?"), "yes");
 });
 test("turned round: not told, and said so", T, async () => { assert.match((await ask(["Hana called Joel."], "Did Joel call Hana?")).text, /other way round/); });
+test("\"I\" and \"me\" are one being across sentences", T, async () => { assert.match((await ask(["Kai lent me a stapler."], "Did I lend Kai a stapler?")).text, /other way round/); });
