@@ -17,13 +17,16 @@ export function groundOf(rows, parse, { given = () => false } = {}) {
   if (!definite.length && !pronouns.length) return null;
   if (definite.some((x) => !toldNouns.has(low(x.lemma)))) return null;
   const about = definite.map((x) => low(x.lemma));
+  // as it is said back: a name as typed, "your keys" for "my keys", else "the" with the word
+  const named = definite.map((x) => (x.upos === "PROPN" ? x.form : rows.some((y) => y.head === x.id && String(y.deprel).startsWith("nmod:poss") && ["my", "i", "our", "we"].includes(low(y.lemma))) ? `your ${low(x.form)}` : `the ${low(x.form)}`));
   const sentences = mine.filter((p) => !about.length || p.rows.some((x) => about.includes(low(x.lemma)))).map((p) => p.text);
-  return { about, sentences: sentences.length ? sentences : mine.map((p) => p.text) };
+  return { about, named, sentences: sentences.length ? sentences : mine.map((p) => p.text) };
 }
-/** the reply that names the gap, about what was told */
+/** the reply that shows what was told about it. It never says "you haven't told me": the answer may well be in the sentence quoted (found 2026-12-08:
+ *  asked the notebook's colour, the chat said it had not been told, then quoted "a red notebook"). */
 export function groundGap(g) {
-  const what = g.about.length ? ` about the ${g.about[0]}` : "";
-  return `You haven't told me that${what}. What you did tell me: ${g.sentences.slice(-3).map((s) => `“${s}”`).join(" ")}`;
+  const what = g.named?.[0] ?? (g.about.length ? `the ${g.about[0]}` : null);
+  return `Here's what you told me${what ? ` about ${what}` : ""}: ${g.sentences.slice(-3).map((s) => `“${s}”`).join(" ")}`;
 }
 
 /** onlyAsOwner(question rows, parse) -> the name asked about as itself that was only ever told as someone's owner ("Anna's brother" says nothing of Anna) */

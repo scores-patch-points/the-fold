@@ -32,9 +32,9 @@ export async function listModels({ fresh = false } = {}) {
 export async function isInstalled(name) { return (await listModels()).models.some((m) => m.name === name); }
 
 /** chat(messages, options) → the model's text. The one call the chat makes for talk; the caller checks what comes back. */
-export async function chat(messages, { temperature = 0.4, maxTokens = 220, seed = 7, timeout = 90_000, model = modelName(), onText = null } = {}) {
+export async function chat(messages, { temperature = 0.4, maxTokens = 220, seed = 7, timeout = 90_000, model = modelName(), onText = null, format = null } = {}) {
   if (!model) throw new Error("no local model is set up (FOLD_MOUTH)");
-  const r = await fetch(`${serviceUrl()}/api/chat`, { method: "POST", signal: AbortSignal.timeout(timeout), body: JSON.stringify({ model, messages, stream: !!onText, keep_alive: "30m", options: { temperature, num_predict: maxTokens, seed } }) });
+  const r = await fetch(`${serviceUrl()}/api/chat`, { method: "POST", signal: AbortSignal.timeout(timeout), body: JSON.stringify({ model, messages, stream: !!onText, keep_alive: "30m", ...(format ? { format } : {}), options: { temperature, num_predict: maxTokens, seed } }) });
   if (!onText) { const j = await r.json(); if (j.error) throw new Error(String(j.error).slice(0, 160)); return String(j.message?.content ?? "").trim(); }
   const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "", all = "";
   for (;;) {
