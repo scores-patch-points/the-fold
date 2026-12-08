@@ -5,6 +5,7 @@
 // NOMINATIONS, declared: the thread's same-head edge ("a horse", later "the horse") is taken as one being. In text that is not part of the thread (a
 // question, a model's sentence), a noun with the head of exactly one told being, or a pronoun that stood for exactly one, is nominated as it.
 import { createHash } from "node:crypto";
+import { byForm } from "./verb-forms.mjs";
 import { toEot } from "../../Zenodotus/native/kernel/eot-rich.js";
 import { invertedCondition, helperReadAsMain } from "../../Zenodotus/native/adapters/text/inverted-condition.js";
 import { mereologyBuilder, alignRows } from "../../Zenodotus/native/adapters/text/text-mereology.mjs";
@@ -73,12 +74,16 @@ function tree(rows, text) {
 /** claims(clausesOf, who, { rows, text, order }) -> the clauses. order null: text outside the thread, its beings nominated */
 export function claims(clausesOf, who, { rows, text, order = null }) {
   if (!rows?.length) return [];
-  const tokens = rows.map((x) => ({ ...x, xpos: "_", feats: x.feats ?? "_", deps: "_", misc: "_" }));
+  const tokens = rows.map((x) => ({ ...byForm(x), xpos: "_", feats: x.feats ?? "_", deps: "_", misc: "_" }));
   const rec = toEot({ tokens, lines: [], comments: [], multi: [], empty: [], sentId: null, text }, { language: "eng" });
   const unbound = new Set();
   for (const x of tokens) {
     const n = rec.meaning.nodes.find((m) => m.key === rec.surface.keyOfId[x.id]); if (!n || !NOMINAL.has(n.upos)) continue;
     let a = order === null ? (n.upos === "PRON" ? who.byPronoun(n.lemma) : who.byHead(n.lemma, ownerOf(tokens, x, (o) => who.head(who.byPronoun(o.lemma))))) : who.at(order, x.id);
+    // "I", "me", "my" in what a person types are one being, whichever sentence: the one speaking. "you" is the one spoken to.
+    const person = n.upos === "PRON" && x.feats ? String(x.feats).split("|") : [];
+    if (person.includes("Person=1") && !person.includes("Number=Plur")) a = "ref:speaker";
+    else if (person.includes("Person=2")) a = "ref:addressee";
     if (!a) { a = `mention:${sha(text)}:${x.id}`; if (n.upos === "PRON") unbound.add(a); }
     n.referent = a;
   }
