@@ -15,7 +15,9 @@ export const BEHAVIOUR = Object.freeze({ FOLD_PHRASES: "1", FOLD_VARIANTS: "1", 
 const beside = (...p) => path.join(HOME_OF_CHAT, ...p);
 const FOUND = () => ({ PANINI_HOME: beside("Panini"), PENELOPE_HOME: beside("penelope"), JANUS_HOME: beside("janus"), PHAROS_HOME: beside("pharos"), PHAROS_REPO: beside("pharos"),
   FOLD_FEATCTX_DIR: beside("Panini", "tables"), FOLD_SUPPORT_AUX: beside("Panini", "tables", "support-aux.json"), FOLD_MOOD_MARKING: beside("Panini", "tables", "mood-marking.json"),
-  MATHJS_DIR: beside("khora", "node_modules", "mathjs"), WORDNET_ZIP: path.join(os.homedir(), "nltk_data", "corpora", "wordnet.zip") });
+  MATHJS_DIR: beside("khora", "node_modules", "mathjs"), WORDNET_ZIP: path.join(os.homedir(), "nltk_data", "corpora", "wordnet.zip"),
+  // the places the language priors are installed by convention; a machine that keeps them elsewhere says so in chat-settings.json
+  KHORA_PRIORS_DIR: path.join(os.homedir(), "nexus", "priors-data", "janus"), ENG_PRIORS: path.join(os.homedir(), ".fold", "ud-codecs", "eng-gum") });
 
 /** applySettings(env) → { file, set: [names this call filled], gap } : fills only what is not already said */
 export function applySettings(env = process.env) {
