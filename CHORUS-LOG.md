@@ -127,3 +127,10 @@ fast: 5 files · law: ok · tests run one file at a time and compared with main 
 |---|---|---|---|---|
 | Feynman | swallowed/skip | chat/thread.mjs:401 | noted | `skip` is the speaker's withdrawn sentences, which are never quoted back; when several earlier sentences are gone against, the latest one is said |
 | Dijkstra | case folding | chat/thread.mjs:235 | noted | WordNet lemmas are lower case; English only, said in english-words.mjs's header |
+
+## 2026-12-08 — the small model is handed only what the message is about (chat/talk-stays-on-message)
+fast: 2 files · law: ok · talk.test.mjs and talk-reader.test.mjs pass; replayed with gemma2:2b
+| lens | citation | file:line | verdict | one line |
+|---|---|---|---|---|
+| Feynman | numeric constant | chat/talk.mjs:157 | noted | "a few words" (3) after the model's own talk is declared, not measured; route() already reads length the same way |
+| Dijkstra | word list | chat/talk.mjs:16 | noted | the English follow-on words moved up unchanged; the rest of the rule reads UD features, any language the reader reads |
