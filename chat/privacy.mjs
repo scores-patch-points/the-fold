@@ -1,14 +1,14 @@
 // native/chat/privacy.mjs — THE PRIVACY SETTING, kept in pharos: each change is an entry, the newest holds; each request asked of the door is an entry too.
 // Importing this shuts the door to the setting in force. Node processes started afterwards inherit it; other programs (python) are not covered by this door.
 import path from "node:path";
-import os from "node:os";
+import { logDir } from "./log-dir.mjs";
 import { pathToFileURL } from "node:url";
 import { SOURCES, DEFAULTS, install } from "./net-gate.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, "..", "..", "pharos");
 const P = await import(pathToFileURL(path.join(pharosHome, "lib", "pharos.mjs")).href);
-const dir = process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo");
+const dir = logDir();
 const h = P.open("fold-privacy", { dir, writer: "khora-chat" });
 for (const [name, cell] of [["privacy_setting", "DEF·Figure"], ["outbound", "INS·Figure"], ["phrase_example", "INS·Figure"]]) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } });
 
