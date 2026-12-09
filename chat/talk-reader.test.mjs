@@ -1,7 +1,7 @@
 // talk-reader.test.mjs — through the real reader: which messages call for talk, and which sentences of a model's draft are refused. Skips without the priors.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shapeOf, refusal, bearsOn, talk } from "./talk.mjs";
+import { shapeOf, refusal, bearsOn, talk, route } from "./talk.mjs";
 
 let rows = null, why = null;
 try { const { rowsOfFor } = await import("../../Zenodotus/native/reading.js"); const p = await rowsOfFor("eng"); rows = (t) => p.rowsOf(t); rows("Hello there."); }
@@ -58,9 +58,15 @@ test("follows on: the last exchange only", T, () => {
   assert.deepEqual(given("Yes please.", asked).history, asked.slice(-1), "an answer to the chat's question");
   assert.deepEqual(given("Another one.", asked).history, asked.slice(-1), "a few words after the model's own talk");
 });
-test("greetings and questions about the program's own day are about the program", T, () => {
-  for (const t of ["How was your weekend?", "What's your favourite season?", "How's it going?", "How is everything?", "How are things?"]) assert.equal(shape(t), "about-me", t);
-  for (const t of ["How was it?", "How do I make things go faster?", "How are things at the allotment?"]) assert.notEqual(shape(t), "about-me", t);
+test("asked about something of yours: about the program, by the marks", T, () => {
+  for (const t of ["How was your weekend?", "What's your favourite season?", "Why is your name Fold?"]) assert.equal(shape(t), "about-me", t);
+  for (const t of ["How was it?", "How do I make things go faster?", "Is this your final answer?"]) assert.notEqual(shape(t), "about-me", t);
+});
+// WHAT THE MARKS CANNOT SAY ("what's up?") THE MODEL IS ASKED, and only then. The stand-in says yes to everything it is asked, so what matters is when it is asked.
+const asked = async (message, saidBefore = told) => { const put = []; const r = await route({ message, rows: rows(message), reply: { type: "relational", handled: true }, saidBefore, thought: async () => null, after: async (m) => { put.push(m); return true; } }); return { r, put }; };
+test("a short question naming nothing may ask after the program; one about what was said never does", T, async () => {
+  for (const m of ["What's cooking?", "All well?", "Keeping busy?", "How's it hanging?"]) assert.deepEqual((await asked(m)).r, { talk: "about-me" }, m);
+  for (const m of ["How was it?", "Why did she paint it?", "Where is the canoe?", "Did Ingrid sell it?", "How is Marseille?", "Which of the seven bridges over that river is the oldest one?"]) assert.deepEqual((await asked(m)).put, [], m);
 });
 test("what talk() sends the model holds nothing it was not asked about; a draft keeps what it had", T, async () => {
   process.env.FOLD_MOUTH ||= "stand-in";

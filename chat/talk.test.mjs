@@ -2,7 +2,7 @@
 // talk-reader.test.mjs runs the same through the real reader.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pieces, markOf, route } from "./talk.mjs";
+import { pieces, markOf, route, shapeOf } from "./talk.mjs";
 
 test("a reply of the model's own is marked, and a draft says to check it", () => {
   assert.match(markOf("advice", "gemma2:2b"), /gemma2:2b's own words, not checked/);
@@ -29,3 +29,11 @@ test("what you yourself did is never the model's to answer", async () => {
   const rows = [{ id: 1, head: 3, form: "where", upos: "ADV", deprel: "advmod" }, { id: 2, head: 3, form: "I", upos: "PRON", deprel: "nsubj", feats: "Person=1|Number=Sing" }, { id: 3, head: 0, form: "park", upos: "VERB", deprel: "root", feats: "Tense=Past" }, { id: 4, head: 3, form: "?", upos: "PUNCT" }];
   assert.equal(await route({ message: "where did I park?", rows, reply: { type: "relational", handled: false }, thought: async () => "small_talk" }), null);
 });
+
+// rows as a Spanish codec writes them: "¿Cómo fue tu día?" — the question word and the possessive of the one spoken to are marks, in any language
+test("asked about something of yours, in another language, by the same marks", () => {
+  const rows = [{ id: 1, head: 2, form: "¿", upos: "PUNCT" }, { id: 2, head: 0, form: "Cómo", lemma: "cómo", upos: "ADV", deprel: "root", feats: "PronType=Int,Rel" }, { id: 3, head: 2, form: "fue", lemma: "ser", upos: "AUX", deprel: "cop", feats: "Tense=Past" },
+    { id: 4, head: 5, form: "tu", lemma: "tu", upos: "DET", deprel: "det", feats: "Number=Sing|Person=2|Poss=Yes|PronType=Prs" }, { id: 5, head: 2, form: "día", lemma: "día", upos: "NOUN", deprel: "nsubj" }, { id: 6, head: 2, form: "?", upos: "PUNCT" }];
+  assert.equal(shapeOf(rows), "about-me");
+});
+

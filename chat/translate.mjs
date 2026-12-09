@@ -5,8 +5,22 @@
 // only if every quotation came through untouched, every number is still there and no new one appeared, and the text is not still the original.
 // A translation that fails is not shown: the caller keeps the original words and says so. The original is always kept beside it in the log.
 //
-// TYPED GAP: nothing here proves the MEANING survived. The check catches changed quotes, numbers and untranslated text, not a wrong sentence.
+// A WORD OF THE ENGLISH LEFT INSIDE IS UNTRANSLATED TOO (found 2026-12-08: "I've noted that." came back as "He noted that." for Spanish and was shown): an
+// English word of four letters or more, found inside a word the target language's own prior has never met, refuses the translation.
+// TYPED GAP: nothing here proves the MEANING survived. The check catches changed quotes, numbers and untranslated text, not a wrong sentence; with no prior
+// for the target language, a word left in English is not seen.
 import { modelName, serviceUrl } from "./models.mjs";
+let readers = null;
+const priors = () => (readers ??= Promise.all([import("../../Zenodotus/native/the-fold/read-core.mjs"), import("../../Zenodotus/native/adapters/text/wordclass.js")]).catch(() => null));
+const wordsOf = (t) => [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(String(t))].filter((x) => x.isWordLike).map((x) => x.segment.toLowerCase());
+/** leftInEnglish(answer, english, to) -> the first word of the answer that still holds an English word and that the target language has not met, or null */
+export async function leftInEnglish(answer, english, to) {
+  const r = await priors(); if (!r || to === "eng") return null;
+  const met = (lang) => { let p = null; try { p = r[0].priorsFor(lang)?.posPrior; } catch { p = null; } return p ? (w) => (r[1].classifyWord(w, { posPrior: p })?.total ?? 0) > 0 : null; };
+  const theirs = met(to), ours = met("eng"); if (!theirs || !ours) return null;
+  const source = [...new Set(wordsOf(english))].filter((w) => w.length >= 4 && ours(w));   // a name the English prior never met is carried over as it is
+  return wordsOf(answer).find((w) => !theirs(w) && source.some((s) => w.includes(s))) ?? null;
+}
 const MODEL = () => process.env.FOLD_TRANSLATOR || modelName();
 const URL_ = serviceUrl;
 // the gate's stems that are not language tags a person's tools know
@@ -35,5 +49,6 @@ export async function translate(text, to, { signal = AbortSignal.timeout(60_000)
   const plain = out.replace(/\[\[\d+\]\]/g, ""), was = bare.replace(/\[\[\d+\]\]/g, "");   // regex-ok: our own placeholder
   if (digits(plain).join(",") !== digits(was).join(",")) return { ok: false, why: "a number changed" };
   if (plain.trim() === was.trim() && was.trim().split(" ").length > 2) return { ok: false, why: "it came back untranslated" };
+  const left = await leftInEnglish(plain, was, to); if (left) return { ok: false, why: `a word came back untranslated ("${left}")` };
   return { ok: true, text: out.replace(/\[\[(\d+)\]\]/g, (_, i) => kept[Number(i) - 1]), by: model };   // regex-ok: our own placeholder
 }
