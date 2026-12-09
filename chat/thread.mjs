@@ -58,7 +58,12 @@ import { makeIdeation } from "./ideation.mjs";
 import { weaveOne as weaveEntry, readKinds } from "./record.mjs";
 import { kinRuleOf, lintKinClaim, kinAtom } from "./janus-lint.mjs";
 import { makeDoors, fetchJson } from "./doors.mjs";
+import { askOrgans, organReply, releasedOf } from "./organs.mjs";
+import { beliefGraph } from "./surprise.mjs";
+import { writeParses } from "./parse-log.mjs";
+import { readWhen, dateIn } from "./when-ask.mjs";
 import { given, LICENSES, factQuestion, answerFact, wikiOpening } from "./givens.mjs";
+import { beings, claims as eotClaims } from "./eot-claims.mjs";
 import { makeCorpus } from "./corpus.mjs";
 import { makeMemory, qualifiers } from "./memory.mjs";
 import { makeProjection, KINDS as WHERE_KINDS } from "./where.mjs";
@@ -104,26 +109,9 @@ const brief = (x) => { let t; try { t = typeof x === "string" ? x : JSON.stringi
 const OPS = new Map([["plus", "+"], ["+", "+"], ["minus", "-"], ["-", "-"], ["−", "-"], ["times", "*"], ["multiply", "*"], ["multiplied", "*"], ["x", "*"], ["×", "*"], ["*", "*"], ["divide", "/"], ["divided", "/"], ["over", "/"], ["/", "/"], ["÷", "/"]]);
 const FILLER = new Set(["what", "is", "be", "'s", "’s", "the", "by", "equal", "equals", "calculate", "compute", "how", "much", "and", "to", "tell", "me", "=", "?", "of"]);
 const num = (t) => { const c = t.split(",").join(""); return c !== "" && !Number.isNaN(Number(c)) ? Number(c) : null; };
-// the nouns a question about the present time is made of (DECLARED, English)
-const CLOCK_NOUNS = Object.freeze(new Set(["day", "time", "date", "week", "month", "year", "today"]));
-const MONTHS = Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2001, m, 1))).toLowerCase());
-/** dateIn(rows, now) -> the day (UTC) the words name: an ISO date, a month with its day (the year left out: this year), tomorrow or yesterday; else null */
-export function dateIn(rows, now) {
-  const forms = rows.map((r) => String(r.form).toLowerCase()), whole = forms.join(" ");
-  const iso = whole.match(/\b(\d{4})\s*-\s*(\d{2})\s*-\s*(\d{2})\b/);   // regex-ok: the ISO date format, not language
-  if (iso) return new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
-  // a word the reader reads as a verb or a helper is no month ("may", "march")
-  const nominal = rows.filter((r) => r.upos !== "AUX" && r.upos !== "VERB").map((r) => String(r.form).toLowerCase());
-  const m = MONTHS.findIndex((x) => nominal.includes(x) || nominal.includes(x.slice(0, 3)));
-  if (m >= 0) {
-    const numbers = forms.map((x) => parseInt(x, 10)).filter(Number.isFinite), day = numbers.find((n) => n >= 1 && n <= 31), year = numbers.find((n) => n >= 1000);
-    if (!day) return null;
-    const d = new Date(Date.UTC(year ?? now.getFullYear(), m, day));
-    return d.getUTCDate() === day ? d : null;   // "February 30" is no day
-  }
-  const shift = forms.includes("tomorrow") ? 1 : forms.includes("yesterday") ? -1 : 0;
-  return shift ? new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + shift)) : null;
-}
+// the one date reader (when-ask.mjs), exported from here for the callers that already ask this file for it
+export { dateIn };
+let CLAUSES = null;   // janus's clause cutter, loaded once, for the claims whose surprise is measured
 
 export function calculate(rows) {
   if (rows.some((r) => r.form === "(" || r.form === ")")) return null;   // brackets change the order and this left-to-right reading has none: (3 + 4) * 12 is not 3 + 4 * 12 (the math organ reads it)
@@ -218,7 +206,9 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   const read0 = await rowsOfFor("eng"), parsed = [];
   // A READER THAT DID NOT LOAD IS SAID, to every message, with what is missing (it used to surface as "read0.rowsOf is not a function")
   if (typeof read0?.rowsOf !== "function") return unreadingThread(`thread:unread-${createHash("sha256").update(`${now().toISOString()}${Math.random()}`).digest("hex").slice(0, 16)}`, read0?.gap ?? "the English reader did not load");
-  const parser0 = { ...read0, rowsOf: (t, o) => { parsed.push(createHash("sha256").update(String(t ?? "")).digest("hex")); return read0.rowsOf(t, o); } };
+  const reads = new Map();   // text → { rows, corrected }, for the log's `parse` entries (parse-log.mjs)
+  const keptAs = (language) => (text, rows, by) => reads.set(text, { rows: (rows ?? []).map((r) => ({ ...r })), language, reader: by });
+  const parser0 = { ...read0, rowsOf: (t, o) => { parsed.push(createHash("sha256").update(String(t ?? "")).digest("hex")); const rows = read0.rowsOf(t, o); reads.set(String(t ?? ""), { rows: (rows ?? []).map((r) => ({ ...r })) }); return rows; } };
   const recordParses = () => {
     if (!parsed.length) return;
     const hashes = parsed.splice(0);
@@ -227,7 +217,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   const pr = priorsFor("eng"), engine = await makeEngine({ hl });
   // THE REAL READER'S OWN DOOR FOR A MESSAGE (reading.js readerFor, Parsing fixes): the English reader is handed the names this thread was told, so a name typed without a capital is read as a name (the recaser); and which
   // language a message is in is asked before it is read (below, in turn()). Without readerFor the chat reads as it did.
-  const parser = { ...parser0, rowsOf: (t, o) => dated(parser0.rowsOf(t, { known: [...new Set((cast?.referents ?? []).filter((b) => b.kind === "name").map((b) => b.forms?.[0]?.[0]).filter(Boolean))], ...(o ?? {}) })) };
+  const parser = { ...parser0, rowsOf: (t, o) => { const out = dated(parser0.rowsOf(t, { known: [...new Set((cast?.referents ?? []).filter((b) => b.kind === "name").map((b) => b.forms?.[0]?.[0]).filter(Boolean))], ...(o ?? {}) }));
+    const kept = reads.get(String(t ?? "")); if (kept && out && JSON.stringify(out) !== JSON.stringify(kept.rows)) kept.corrected = out.map((r) => ({ ...r })); return out; } };
   // many sentences about to be read are parsed together, where the reader can
   const knownNames = () => [...new Set((cast?.referents ?? []).filter((b) => b.kind === "name").map((b) => b.forms?.[0]?.[0]).filter(Boolean))];
   const together = (cut) => { try { parser0.prefetch?.(cut.map((c) => c.text ?? c), { known: knownNames() }); } catch { /* each is then read alone, and a failure is said there */ } return cut; };
@@ -460,7 +451,26 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   const langTold = new Map(), rendered = new Map();   // what was told in each language, and each sentence's checked English rendering
   let pending = null;                   // { gap, args, question }: the last question no door has filled yet
   let chain = Promise.resolve();        // one message at a time: a slow lookup must not let the next message overtake it (found 2026-11-23)
-  const serial = (fn) => (...args) => { const run = chain.then(async () => { try { return await fn(...args); } finally { recordParses(); } }); chain = run.catch(() => {}); return run; };
+  const belief = beliefGraph(); let turnRead = null, turns = 0, logGap = null;
+  const logParses = async () => {
+    const mine = turnRead; turnRead = null; const batch = new Map(reads); reads.clear(); turns++;
+    if (!log || !batch.size) return;
+    try {
+      let taken = null;
+      if (mine && parse.length > mine.from) {
+        try {
+          // janus finds pharos by this address (as the second eye sets it)
+          if (process.env.PHAROS_REPO || process.env.PHAROS_HOME) process.env.PHAROS_LIB ??= pathToFileURL(path.join(process.env.PHAROS_REPO ?? process.env.PHAROS_HOME, "lib", "pharos.mjs")).href;
+          const cut = await (CLAUSES ??= import(pathToFileURL(path.join(process.env.JANUS_HOME || path.join(import.meta.dirname, "..", "..", "janus"), "native", "organs", "clauses.mjs")).href));
+          const who = beings(parse, cast); taken = belief.take(parse.slice(mine.from).flatMap((p) => eotClaims(cut.clausesOf, who, p)));
+        } catch (e) { CLAUSES = null; taken = { gap: "no_claims", detail: String(e?.message ?? e).slice(0, 200) }; }
+        reads.clear();   // cutting the claims reads nothing new that is not already in this turn's batch
+      }
+      if (!taken && mine?.language && mine.language !== "eng") taken = { gap: "belief_not_measured_in_this_language" };
+      await writeParses(log, { thread: id, turn: turns, reader: read0.by ?? "the English reader", message: mine?.message ?? null, reads: batch, steering: mine?.steering ?? null, belief: taken });
+    } catch (e) { logGap = String(e?.message ?? e).slice(0, 200); console.error("parse log:", logGap); }
+  };
+  const serial = (fn) => (...args) => { const run = chain.then(async () => { try { return await fn(...args); } finally { recordParses(); } }); chain = run.then(logParses, logParses); return run; };
 
   const refold = async () => {
     const h = sha(text); if (h === folded) return;   // cached at the current state: an unchanged thread is not folded again
@@ -809,26 +819,17 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (calc) {
       await tool("calculate", { expression: calc.expression }, () => calc);
       const shown = calc.error ? null : computed ? computed.display : calc.value.toLocaleString("en-US", { maximumFractionDigits: 9 });
-      return done({ type: "calculation", handled: true, text: calc.error ? `That's a ${calc.error}, so there is no answer.` : `${shown}.`, from: computed ? computed.by : "arithmetic", ...(calc.error ? {} : { calc: { expression: calc.expression, value: shown, by: computed ? computed.by : "the reader's arithmetic" } }) });
+      return done({ type: "calculation", handled: true, text: calc.error ? `That's a ${calc.error}, so there is no answer.` : `${shown}.`, from: computed ? computed.by : "arithmetic", ...(computed && releasedOf(computed.by) ? { cites: [{ label: computed.by, id: releasedOf(computed.by) }] } : {}), ...(calc.error ? {} : { calc: { expression: calc.expression, value: shown, by: computed ? computed.by : "the reader's arithmetic" } }) });
     }
     // "help", "help me": a longer message that merely contains the word is about something else
     if ((has("help") && wordsOf.length <= 2) || (has("what") && has("can") && has("you", "u") && has("do"))) { trace.push({ step: "help" }); return done({ type: "help", handled: true, text: helpText() }); }
     if (has("how") && has("you", "u") && wordsOf.length <= 4) return done({ type: "smalltalk", handled: true, text: "I'm a program, so I don't have good days or bad ones, but I'm working." });
     if (wordsOf.length === 1 && WH_ANY.has(wordsOf[0])) return done({ type: "relational", handled: false, gap: "needs_more", text: `${cap(wordsOf[0])} what? Tell me a bit more and I'll try.` });
-    // time and place: the clock, a code-giver
-    const timeWord = ["day", "time", "date"].find((w) => qRows.some((r) => lemma(r) === w));
-    // A DATE THE QUESTION NAMES IS THE ONE ASKED ABOUT: "what day is January 1, 2027?" was answered with today
-    const askedDate = timeWord && timeWord !== "time" ? dateIn(qRows, now()) : null;
-    if (askedDate) {
-      trace.push({ step: "time", giver: "the calendar (Date)" });
-      const full = askedDate.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
-      return done({ type: "time", handled: true, text: `${full}.`, cites: [given("the calendar", { quote: full })] });
-    }
-    // the clock answers a question about NOW only: nothing else in it is named ("what day is the meeting?" is about the meeting)
-    if (timeWord && qRows.every((r) => !["NOUN", "PROPN", "NUM"].includes(r.upos) || CLOCK_NOUNS.has(lemma(r))) && qRows.some((r) => ["it", "today", "now", "the"].includes(lemma(r)))) {
-      const d = await tool("clock", { what: timeWord }, () => now()); trace.push({ step: "time", giver: "the clock (Date)" });
-      const t = timeWord === "day" ? `Today is ${d.toLocaleDateString("en-US", { weekday: "long" })}.` : timeWord === "time" ? `It is ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.` : `The date is ${d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}.`;
-      return done({ type: "time", handled: true, text: t, cites: [given("this computer's clock", { quote: d.toString() })] });
+    // time and place: the clock and the calendar (when-ask.mjs). It speaks only when nothing in the question points elsewhere.
+    const when = readWhen(qRows, { now: now() });
+    if (when) {
+      await tool("clock", { what: when.kind }, () => when.text); trace.push({ step: "time", giver: when.cite?.label ?? "the calendar" });
+      return done(organReply({ organ: "when", ...when }));
     }
     // self, without a persona: "who are you?" ("u" is the one alias of "you" the reader cannot tag). What the system IS is code-given, and says so.
     const askedOfYou = (r) => r.deprel === "nsubj" && qRows.some((x) => x.head === r.head && x.deprel === "aux" && ["can", "could", "would", "will"].includes(String(x.lemma ?? x.form).toLowerCase())) && qRows.some((v) => v.id === r.head && ["tell", "explain", "describe", "say"].includes(lemma(v)));
@@ -1283,7 +1284,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       // ANOTHER LANGUAGE WITH A UD PARSER IS ANSWERED IN ITS OWN FOLD (2026-11-29, thread-lang.mjs): the thread keeps one fold per language, built from the same pieces, and a message the gate places in such a language is read into
       // it (a statement) or answered from it (a question: a message that ends in a question mark). Its answers are copied spans of what was said in that language. A language with no parser stays the typed gap below.
       if (placedElsewhere) {
-        const lt = await (langThreads.get(g.language) ?? langThreads.set(g.language, makeLangThread({ lang: g.language, hl })).get(g.language));
+        const lt = await (langThreads.get(g.language) ?? langThreads.set(g.language, makeLangThread({ lang: g.language, hl, onRead: keptAs(g.language) })).get(g.language));
         if (!lt.gap) {
           const step = { step: "language", language: g.language, evidence: g.evidence ?? null, gap: null, detail: `answered in its own ${g.language} fold (${lt.state().parseBy ?? "UD parser"}); ${lt.state().gaps.join("; ")}` };
           if (t.endsWith("?") || t.endsWith("？") || t.endsWith("؟")) { const r = await lt.ask(t); return { ...r, question: t, tools: [], trace: [step], acts: { working: r.type, open: false, alternatives: [] } }; }
@@ -1620,7 +1621,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       return p?.language ?? null;
     } catch { return null; }
   };
-  const langThreadFor = (lang) => langThreads.get(lang) ?? langThreads.set(lang, makeLangThread({ lang, hl })).get(lang);
+  const langThreadFor = (lang) => langThreads.get(lang) ?? langThreads.set(lang, makeLangThread({ lang, hl, onRead: keptAs(lang) })).get(lang);
   // question marks, by the scripts that write them (punctuation, not words)
   const asksIn = (t, lang) => ["?", "？", "؟", "፧", "﹖", "︖", "⸮"].some((m) => t.endsWith(m)) || t.includes("՞") || ((lang === "ell" || lang === "grc") && (t.endsWith(";") || t.endsWith("\u037e")));
   // ONE CONVERSATION, SEVERAL LANGUAGES (the owner, 2026-12-07: "remember we can swap languages mid stream"). What was said in one language
@@ -1687,6 +1688,20 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   };
   const inOtherLanguage = async (text, lang, { attached, mouth = false }) => {
     const lt = await langThreadFor(lang), name = languageName(lang), step = { step: "language", language: lang, gap: lt.gap ? "no_codec" : null };
+    // THE ORGANS IN THEIR LANGUAGE (organs.mjs): read by that language's own marks, steered by its own word counts, answered in its own calendar
+    if (!attached && !lt.gap) {
+      const reader = await rowsOfFor(lang).catch(() => null);
+      if (reader?.rowsOf) {
+        const rows = reader.rowsOf(text) ?? []; keptAs(lang)(text, rows, reader.by ?? null);
+        const got = askOrgans(rows, { stem: lang, rowsOf: reader.rowsOf, now: now() });
+        turnRead = { message: text, steering: got.steering, from: parse.length, language: lang };
+        if (got.made) {
+          const shown = { ...organReply(got.made), question: text, language: lang, evidence: [], trace: [step, { step: "organ", organ: got.made.organ }], tools: [{ name: got.made.tool, args: { what: got.made.kind }, result: got.made.ok ? got.made.text : `gap: ${got.made.gap}` }] };
+          record("turn", { n: where.position(), said: text, reply: shown.text, kind: shown.type, handled: shown.handled !== false, gap: shown.gap ?? null, about: [], cites: shown.cites, language: lang, drafted: null, translatedBy: null, asked_as: text, value: null });
+          return shown;
+        }
+      }
+    }
     let r = null;
     // what was said in this language against something said earlier in it is said, in the person's own words (as for English: withEarlier)
     const earlierLine = async (lead) => { const t = !process.env.FOLD_MOUTH_ASKED || mouth ? await translate(lead, lang) : { ok: false }; return t.ok ? t.text : lead; };
@@ -1769,12 +1784,15 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (process.env.FOLD_VARIANTS) { try { phraseMemory ??= await openPhraseMemory(process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo")); const v = await readThrough(String(typed ?? "").trim(), { seen: (w) => classifyWord(w, { posPrior: pr.posPrior })?.total ?? 0, memory: phraseMemory }); if (v.changed.length) { message = v.text; readAs = v.changed; phraseMemory.note("phrase_met", `variant:${Date.now()}`, { typed: String(typed), read: v.text, changed: v.changed }); } } catch (e) { console.error("variants:", String(e?.message ?? e).slice(0, 160)); } }
     const at = where.position(), m0 = markLog.length, before = snapshot(), answeredBefore = lastRef;
     const parsedBefore = parse.length;
+    // THE ORGANS (organs.mjs): a date, a time or a word in another script is worked out here, before any route that would look it up, read it into the thread, or make a story of it
+    const asked0 = String(message ?? "").trim(), organsRead = asked0.startsWith("/") ? null : askOrgans(parser.rowsOf(asked0) ?? [], { now: now(), compute, text: asked0 }), made = organsRead?.made ?? null;
+    if (organsRead && !opts?._inner) turnRead = { message: asked0, steering: organsRead.steering, from: parse.length };
     // a story asked for is made, not looked up: it never goes through the doors, and nothing in it is read into the thread
     const another = !!lastStoryAsk && anotherAsked(parser.rowsOf(String(message ?? "").trim()) ?? []);
-    let story = null; if (process.env.FOLD_PHRASES) { try { story = await storyReply(another ? lastStoryAsk : String(message ?? "").trim(), { parse, cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x) ?? [], dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }); } catch (e) { console.error("story:", String(e?.message ?? e).slice(0, 200)); } }
+    let story = null; if (!made && process.env.FOLD_PHRASES) { try { story = await storyReply(another ? lastStoryAsk : String(message ?? "").trim(), { parse, cast, refForms: (ref) => (engine.S.refByRef?.get(ref)?.forms ?? []).map(([f]) => f), rowsOf: (x) => parser.rowsOf(x) ?? [], dir: process.env.CHAT_PHAROS_DIR ?? path.join(os.tmpdir(), "fold-chat") }); } catch (e) { console.error("story:", String(e?.message ?? e).slice(0, 200)); } }
     if (story) lastStoryAsk = another ? lastStoryAsk : String(message ?? "").trim();
     // a question about the file just handed over is answered from the file, before any door or library (file-ask.mjs)
-    let filed = null; if (!story && lastFile) { try { filed = fileReply(String(message ?? "").trim(), { file: lastFile, parse, cast, label: (ref) => engine.S.refByRef?.get(ref)?.forms?.[0]?.[0] ?? null, rowsOf: (x) => parser.rowsOf(x) ?? [] }); } catch (e) { console.error("from the file:", String(e?.message ?? e).slice(0, 160)); } }
+    let filed = made ? { ...organReply(made), question: asked0, evidence: [], trace: [{ step: "organ", organ: made.organ }], tools: [{ name: made.tool, args: { what: made.asked ?? made.kind }, result: made.ok ? made.text : `gap: ${made.gap}` }] } : null; if (!made && !story && lastFile) { try { filed = fileReply(String(message ?? "").trim(), { file: lastFile, parse, cast, label: (ref) => engine.S.refByRef?.get(ref)?.forms?.[0]?.[0] ?? null, rowsOf: (x) => parser.rowsOf(x) ?? [] }); } catch (e) { console.error("from the file:", String(e?.message ?? e).slice(0, 160)); } }
     // an open textbook asked for ("is there an open textbook on grammar?") is looked for in the eCampusOntario catalogue, behind the privacy setting (textbook-source.mjs)
     let shelf = null; if (!story && !filed && process.env.FOLD_TEXTBOOKS) { try { shelf = await textbookReply(String(message ?? "").trim(), { rowsOf: (x) => parser.rowsOf(x) ?? [] }); } catch (e) { console.error("textbooks:", String(e?.message ?? e).slice(0, 160)); } }
     // a name asked with a title ("who is king Leopold?") has several possible beings: they are gathered and the library folded around them before any door is taken
@@ -1783,9 +1801,9 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     // who a name fold answered with enters the thread as the source's, so "he" in the next message has someone to point to
     if (named?.who) { figureNow = named.who; try { const line = `${named.who.label} was ${named.who.description.split(" (")[0]}.`; await say(line, { given: "Wikidata" }); setQid([named.who.label], named.who.id); lastTopic = { name: named.who.label }; remember(named.who.label); const rr = refByForm(named.who.label); if (rr) givenPersons.add(rr); } catch (e) { console.error("name into the thread:", String(e?.message ?? e).slice(0, 160)); } }
     const toldBefore = parse.length;
-    let books = null; if (!story && !named && figureNow && String(message ?? "").trim().endsWith("?")) { const rows = parser.rowsOf(String(message).trim()) ?? []; if (rows.some((x) => x.upos === "PRON" && ["he", "she", "him", "her", "his"].includes(String(x.form).toLowerCase()))) books = fromBooks(figureNow, rows, { rowsOf: (x) => parser.rowsOf(x) ?? [] }); }
+    let books = null; if (!made && !story && !named && figureNow && String(message ?? "").trim().endsWith("?")) { const rows = parser.rowsOf(String(message).trim()) ?? []; if (rows.some((x) => x.upos === "PRON" && ["he", "she", "him", "her", "his"].includes(String(x.form).toLowerCase()))) books = fromBooks(figureNow, rows, { rowsOf: (x) => parser.rowsOf(x) ?? [] }); }
     // "how do you know that?" straight after an answer from the books: the books are named, the answer is not read out again (DECLARED, English)
-    if (!books && booksJust && ((ls) => ls.includes("how") && ls.includes("know") && ls.includes("you"))((parser.rowsOf(String(message ?? "").trim()) ?? []).map((x) => String(x.lemma).toLowerCase()))) books = { type: "identity", handled: true, text: `Those sentences are from books on this computer: ${booksJust.join("; ")}. Wikidata is where I got who the different ones are. They are what those writers said, not something I checked.`, cites: [], trace: [{ step: "from_books", asked: "source" }] };
+    if (!made && !books && booksJust && ((ls) => ls.includes("how") && ls.includes("know") && ls.includes("you"))((parser.rowsOf(String(message ?? "").trim()) ?? []).map((x) => String(x.lemma).toLowerCase()))) books = { type: "identity", handled: true, text: `Those sentences are from books on this computer: ${booksJust.join("; ")}. Wikidata is where I got who the different ones are. They are what those writers said, not something I checked.`, cites: [], trace: [{ step: "from_books", asked: "source" }] };
     booksJust = books?.books ?? null;
     let r = shelf ?? filed ?? story ?? named ?? books ?? (await turn(message, opts));
     if (readAs && r) r = { ...r, trace: [...(r.trace ?? []), { step: "variants", read: readAs }] };
@@ -1846,7 +1864,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (!opts?._inner) shown = withEarlier(shown, toldBefore, String(message ?? "").trim().endsWith("?"));
     // THE LOG SAYS WHAT WAS SHOWN. It used to be written before the yes/no door, the owner check, the phrase lookup and the model mouth rewrote the reply (found 2026-12-07: the log said "you haven't told me", the screen said "Yes").
     // asked in English about something told in another language: the same look elsewhere, before the log is written
-    if (!opts?._inner && shown && shown.handled === false && String(message ?? "").trim().endsWith("?") && langThreads.size) {
+    if (!made && !opts?._inner && shown && shown.handled === false && String(message ?? "").trim().endsWith("?") && langThreads.size) {
       const far = await askElsewhere(String(message).trim(), "eng");
       if (far) shown = { ...far, language: "eng", question: shown.question, trace: [...(shown.trace ?? []), { step: "language", language: "eng", answeredFrom: far.spanLanguage, askedAs: far.askedAs }] };
     }
@@ -1856,5 +1874,5 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
     if (shown?.text && !opts?._inner) { talkLog.push({ you: String(message ?? "").trim(), it: shown.text, voice: shown.voice ?? null, shape: shown.shape ?? null }); if (talkLog.length > 12) talkLog.shift(); }
     return shown ? { ...shown, language: shown.language ?? "eng" } : shown;
   };
-  return { id, discourse: () => { const v = ideation?.view?.() ?? null; return theoryOf({ ledger, claims: v?.claims ?? [], claimsOn: !!v?.on, state: snapshot(), threadId: id, learned: { rows: outcomeBook.rows(), ...OUT.metaView(outcomeBook, { seed: OUT.seedOf(id) }) } }); }, ledger: () => ledger.slice(), say: serial(say), ask: serial(ask), turn: serial(turnCompared), setPersona, engine, bindings, participants, compareDone: () => cmpChain, ideation, doors: () => doors.list(), state: () => ({ id, where: where.snapshot(), sentences: parse.length, referents: cast?.referents?.length ?? 0, text, janus: janus?.on ? "on" : (janus?.why ?? "not mounted"), compare: compareState(), priors: { nameGender: nameGenderGap ?? (nameGender && !nameGender.missing ? "loaded: titles, dictionary given-name senses, Wikidata given-name snapshot" : "loaded"), language: READING.readerFor ? "asked before a message is read (reading.js readerFor): a language it places that is not English, a language no codec reads, or a script no prior holds is a typed gap and nothing is read; a message it cannot place is read as this thread's declared English and the trace says so" : "not asked: readerFor is not in this checkout, so every message is read as English as before", corrections: !genderMod?.readCorrections ? "not remembered: the given-name prior (native/adapters/text/gender-of-words.js) is not in this checkout" : !log ? "not remembered: this thread has no log" : `${corrections?.size ?? 0} remembered from the log (what you told me in earlier threads)`, verbEquivalence: !verbOrgan ? "the verb-equivalents organ is not in this checkout" : verbEmbed ? "on (an embedder was handed in)" : embedMod ? "on demand, when the exact verb finds nothing: needs the local embedder (ollama nomic-embed-text); without it the trace says so and no verb is substituted" : "no embedder module" } }) };
+  return { id, logged: async () => { await chain; return logGap; }, discourse: () => { const v = ideation?.view?.() ?? null; return theoryOf({ ledger, claims: v?.claims ?? [], claimsOn: !!v?.on, state: snapshot(), threadId: id, learned: { rows: outcomeBook.rows(), ...OUT.metaView(outcomeBook, { seed: OUT.seedOf(id) }) } }); }, ledger: () => ledger.slice(), say: serial(say), ask: serial(ask), turn: serial(turnCompared), setPersona, engine, bindings, participants, compareDone: () => cmpChain, ideation, doors: () => doors.list(), state: () => ({ id, where: where.snapshot(), sentences: parse.length, referents: cast?.referents?.length ?? 0, text, janus: janus?.on ? "on" : (janus?.why ?? "not mounted"), compare: compareState(), priors: { nameGender: nameGenderGap ?? (nameGender && !nameGender.missing ? "loaded: titles, dictionary given-name senses, Wikidata given-name snapshot" : "loaded"), language: READING.readerFor ? "asked before a message is read (reading.js readerFor): a language it places that is not English, a language no codec reads, or a script no prior holds is a typed gap and nothing is read; a message it cannot place is read as this thread's declared English and the trace says so" : "not asked: readerFor is not in this checkout, so every message is read as English as before", corrections: !genderMod?.readCorrections ? "not remembered: the given-name prior (native/adapters/text/gender-of-words.js) is not in this checkout" : !log ? "not remembered: this thread has no log" : `${corrections?.size ?? 0} remembered from the log (what you told me in earlier threads)`, verbEquivalence: !verbOrgan ? "the verb-equivalents organ is not in this checkout" : verbEmbed ? "on (an embedder was handed in)" : embedMod ? "on demand, when the exact verb finds nothing: needs the local embedder (ollama nomic-embed-text); without it the trace says so and no verb is substituted" : "no embedder module" } }) };
 }

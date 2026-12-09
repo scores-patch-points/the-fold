@@ -11,6 +11,7 @@ const tail = (u) => { const part = u.pathname.split("/").filter(Boolean).pop() ?
 const LOCAL = {
   "the clock": ["computed", "this computer’s clock"],
   "this computer's clock": ["computed", "this computer’s clock"],
+  "the calendar": ["computed", "calendar arithmetic on this computer"],
   "arithmetic": ["computed", "the reader’s own arithmetic (plus, minus, times, divide)"],
   "janus kinship": ["computed", "janus’s family rules, applied to what you told me"],
   "the epistemic reasoner": ["computed", "the puzzle reasoner, which tries every possible case"],
@@ -24,9 +25,10 @@ const placeless = (s) => String(s).split("#b")[0];
 export function nameCite(c) {
   const label = String(c?.label ?? "").trim(), id = String(c?.id ?? "").trim(), u = webUrl(c?.url);
   if (label === "what you told me") return { kind: "told", name: "you, in this chat", named: true };
-  if (LOCAL[label]) return { kind: LOCAL[label][0], name: LOCAL[label][1], named: true };
+  if (LOCAL[label]) return { kind: LOCAL[label][0], name: id ? `${LOCAL[label][1]} (${id})` : LOCAL[label][1], named: true };
   if (label.startsWith("the corpus")) return { kind: "looked", local: true, named: true, name: label };   // the title; where in which file is kept for the deepest level (the record)
-  if (label.startsWith("mathjs ")) return { kind: "computed", name: `${label}, a calculator library on this computer`, short: label, named: true };
+  if (label.startsWith("mathjs ")) return { kind: "computed", name: `${label}, a calculator library on this computer${id ? ` (${id})` : ""}`, short: label, named: true };
+  if (label.startsWith("sanscript ")) return { kind: "computed", name: `${label}, a script conversion library on this computer${id ? ` (${id})` : ""}`, short: label, named: true };
   if (label.endsWith("'s prompt") || label.endsWith("’s prompt")) {
     const who = label.slice(0, -"'s prompt".length);
     return { kind: "own", persona: true, named: !!id, name: id ? `the published prompt ${id} (${who})` : `the persona prompt of ${who} (the engine did not say which file)` };
