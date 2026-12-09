@@ -49,4 +49,5 @@ for (const name of REPOS) {
   }
 }
 if (!fs.existsSync(path.join(HOME, "khora", "node_modules", "mathjs"))) console.log("khora      arithmetic beyond the four operations needs its packages: npm ci (in khora)");
+if (!fs.existsSync(path.join(ROOT, "node_modules", "@indic-transliteration", "sanscript"))) console.log("the-fold   writing in other scripts needs its packages: npm install (in the-fold)");
 if (left) { console.log(`${left} not at the GitHub copy`); process.exitCode = 1; }
