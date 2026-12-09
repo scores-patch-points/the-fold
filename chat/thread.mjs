@@ -1673,7 +1673,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       }
     }
     const aboutTold = asksIn(text, lang) && there.length > 0 && !!groundOf(en, there.map((s, order) => ({ order, text: s, rows: parser.rowsOf(rendered.get(s) ?? "") ?? [] })), { given: () => false });
-    const to = await route({ message: pv.text, rows: en, reply: answered ? { type: "recall" } : fold ?? { type: "relational", handled: false }, spokeLast: talkLog.at(-1)?.voice === "model", before: talkLog.at(-1)?.you ?? "", aboutTold });
+    const to = await route({ message: pv.text, rows: en, reply: answered ? { type: "recall" } : fold ?? { type: "relational", handled: false }, spokeLast: talkLog.at(-1)?.voice === "model", before: talkLog.at(-1)?.you ?? "", aboutTold, saidBefore: there.map((s) => rendered.get(s) ?? s) });
     if (to?.say === "ack") return null;
     if (to?.say) return reply({ type: "self", from: "my own description", text: await worded(to.say === "reach" ? reachText() : selfText()) });
     if (to?.talk) {
@@ -1704,11 +1704,12 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       }
     }
     let r = null;
-    // what was said in this language against something said earlier in it is said, in the person's own words (as for English: withEarlier)
+    // what was said in this language against something said earlier in it is said, in the person's own words (as for English: withEarlier). The chat's own lead is kept short
+  // and claims nothing about which it goes by: a longer one came back from the small translator saying the opposite ("I'll go by what you said before").
     const earlierLine = async (lead) => { const t = !process.env.FOLD_MOUTH_ASKED || mouth ? await translate(lead, lang) : { ok: false }; return t.ok ? t.text : lead; };
     const withTheirs = async (reply) => {
       const old = reply && asksIn(text, lang) && !lt.gap ? lt.against(new Set((reply.evidence ?? []).flatMap((e) => [e.order, e.text, e.sentence]).filter((x) => x !== null && x !== undefined))) : null;
-      return old && !String(reply.text).includes(old.text) ? { ...reply, text: `${reply.text} ${await earlierLine("Earlier you told me:")} “${old.text}”`, evidence: [...(reply.evidence ?? []), { order: old.order, text: old.text }] } : reply;
+      return old && !String(reply.text).includes(old.text) ? { ...reply, text: `${reply.text} ${await earlierLine("But earlier you said:")} “${old.text}”`, evidence: [...(reply.evidence ?? []), { order: old.order, text: old.text }] } : reply;
     };
     // a question: this language's own fold first, then what was said in another (a language with no reader can still ask about those)
     if (!attached && asksIn(text, lang)) {
@@ -1720,12 +1721,12 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
       if (n) (langTold.get(lang) ?? langTold.set(lang, []).get(lang)).push(text);
       const all = lt.state().sentences, old = n && !attached ? lt.against(new Set(Array.from({ length: n }, (_, i) => all - n + i))) : null;
       if (old) {
-        const shown = { question: text, tools: [], type: "read", handled: true, language: lang, foreign: true, sentences: n, text: `${await earlierLine("Noted. I will go by what you have just said. Earlier you told me:")} “${old.text}”`, evidence: [{ order: old.order, text: old.text }], cites: [{ label: "what you told me" }], trace: [step, { step: "said_earlier", order: old.order }] };
+        const shown = { question: text, tools: [], type: "read", handled: true, language: lang, foreign: true, sentences: n, text: `${await earlierLine("Okay. But earlier you told me:")} “${old.text}”`, evidence: [{ order: old.order, text: old.text }], cites: [{ label: "what you told me" }], trace: [step, { step: "said_earlier", order: old.order }] };
         talkLog.push({ you: text, it: shown.text, voice: null });
         record("turn", { n: where.position(), said: text, reply: shown.text, kind: "read", handled: true, gap: null, about: [], cites: shown.cites, language: lang, drafted: null, translatedBy: null, asked_as: null, value: null });
         return shown;
       }
-      r = { type: "read", handled: true, sentences: n, facts: [], referents: [], text: attached ? `I read it: ${n} ${n === 1 ? "sentence" : "sentences"}. What would you like to know about it?` : n ? "I've noted that." : "I've noted that, though I found nothing in it to hold." };
+      r = { type: "read", handled: true, sentences: n, facts: [], referents: [], text: attached ? `I read it: ${n} ${n === 1 ? "sentence" : "sentences"}. What would you like to know about it?` : n ? "Okay, I understand." : "I read that, but I found nothing in it to keep." };
     }
     if (!attached && !lt.gap && modelName() && (!process.env.FOLD_MOUTH_ASKED || mouth)) {
       let richer = null; try { richer = await inTheirWords(text, lang, r); } catch (e) { console.error("in their words:", String(e?.message ?? e).slice(0, 160)); }
@@ -1844,7 +1845,7 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
           const value = worked.display ?? worked.value.toLocaleString("en-US", { maximumFractionDigits: 9 });
           spoken = { ...r, type: "calculation", handled: true, gap: null, text: `${sum} = ${value}.`, calc: { expression: sum, value, by: "arithmetic" }, voice: "model", model: modelName(), mark: `The sum as ${modelName()} read your question, worked out by the calculator. Check it is the sum you meant.`, cites: [], evidence: [], trace: [...(r.trace ?? []), { step: "sum_thought", expression: sum }] };
         }
-        const to = spoken ? null : await route({ message: text, rows, reply: r, spokeLast: last_?.voice === "model", before: last_?.you ?? "", lastShape: last_?.shape ?? null, aboutTold: !!groundOf(rows, own.filter((p) => p.order < toldBefore), { given: () => false }) });
+        const to = spoken ? null : await route({ message: text, rows, reply: r, spokeLast: last_?.voice === "model", before: last_?.you ?? "", saidBefore: [...own.filter((p) => p.order < toldBefore).map((p) => p.text), ...talkLog.map((h) => h.you)], lastShape: last_?.shape ?? null, aboutTold: !!groundOf(rows, own.filter((p) => p.order < toldBefore), { given: () => false }) });
         if (to?.say === "ack") spoken = { ...r, text: "Got it." };
         else if (to?.say) spoken = { ...r, type: "self", handled: true, gap: null, from: "my own description", cites: [], evidence: [], text: to.say === "help" ? helpText() : to.say === "reach" ? reachText() : `${rows.some((x) => ["person", "human"].includes(String(x.lemma ?? x.form).toLowerCase())) ? "No. " : ""}${selfText()}` };
         else if (to?.talk) {
