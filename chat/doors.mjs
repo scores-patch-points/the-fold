@@ -14,6 +14,9 @@ import { weaveOne } from "./record.mjs";
 import { kinRuleOf } from "./janus-lint.mjs";
 import { given, kept } from "./givens.mjs";
 import { officeHolder } from "./office-holder.mjs";
+import { readWhen } from "./when-ask.mjs";
+import { readScript, SANSCRIPT } from "./script-ask.mjs";
+import { releasedOf } from "./organs.mjs";
 
 const UA = "khora-chat/0.1 (read-only research doors)";
 const CACHE = new Map(), TTL = 10 * 60e3, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,13 +54,16 @@ const q = (o) => new URLSearchParams(o).toString();
 export function makeDoors({ corpus = null, know = null, janus = null, now = () => new Date(), getJson = fetchJson, calculate, compute = null, rowsOf, sentences, threadId = "thread", log = null, reason = false, hunt = false } = {}) {
   const net = (why) => (know ? { on: true } : { on: false, why: why ?? "the givers are not available in this process" });
   const defs = [
-    { name: "clock", about: "the date and the time now", usage: "/clock [day | time | date]", example: "What day is it?", fills: ["time_of_now"], needs: "none", status: () => ({ on: true }),
+    { name: "clock", about: "the date and time now, here or in a city, and dates worked out from a calendar", usage: "/clock [day | time | date | a question]", example: "What day is it in 3 weeks?", fills: ["time_of_now"], needs: "none", status: () => ({ on: true }),
       async run({ args }) { const d = now(), w = String(args ?? "").trim().toLowerCase();
+        if (w && !["day", "time", "date"].includes(w)) { const r = readWhen(rowsOf?.(String(args)) ?? [], { now: d }); if (!r) return { ok: false, gap: "not_a_date_question", text: "That isn't a date or clock question I can work out." }; return { ok: r.ok, ...(r.gap ? { gap: r.gap } : {}), text: r.text, cites: r.cite ? [given(r.cite.label, { quote: r.cite.quote, ...(r.cite.id ? { id: r.cite.id } : {}) })] : [] }; }
         const text = w === "day" ? `Today is ${d.toLocaleDateString("en-US", { weekday: "long" })}.` : w === "time" ? `It is ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.` : `The date is ${d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}, and it is ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`;
         return { ok: true, text, cites: [given("this computer's clock", { quote: d.toString() })] }; } },
     { name: "calc", about: "arithmetic, units, powers, roots and statistics (mathjs), else the reader's four operations", usage: "/calc 15 % of 80", example: "What is 15% of 80?", fills: ["value_of_expression"], needs: "none", status: () => ({ on: !!calculate }),
       async run({ args }) { const m = compute?.(String(args ?? "")); if (m) return { ok: true, text: `${m.display}.`, cites: [{ label: m.by }] }; const c = calculate(rowsOf(String(args ?? ""))); if (!c) return { ok: false, gap: "not_arithmetic", text: "That isn't arithmetic I can read." }; if (c.error) return { ok: false, gap: "arithmetic_error", text: `That's a ${c.error}, so there is no answer.` };
         return { ok: true, text: `${c.value.toLocaleString("en-US", { maximumFractionDigits: 9 })}.`, cites: [{ label: "arithmetic" }] }; } },
+    { name: "script", about: "a word written in another script (Devanagari, IAST and others), character by character", usage: "/script write <word> in <script>", example: "Write dharma in Devanagari", fills: [], needs: "sanscript", status: () => SANSCRIPT,
+      async run({ args }) { const r = readScript(rowsOf?.(String(args ?? "")) ?? []); if (!r) return { ok: false, gap: "needs_argument", text: "Use it as /script write <word> in Devanagari." }; return { ok: r.ok, ...(r.gap ? { gap: r.gap } : {}), text: r.text, cites: r.cite ? [{ label: r.cite.label, quote: r.cite.quote, ...(releasedOf(r.cite.label) ? { id: releasedOf(r.cite.label) } : {}) }] : [] }; } },
     { name: "define", about: "what a word means, as English Wiktionary gives it", usage: "/define <word>", example: "What does “dog” mean?", working: (a) => `Looking up “${a}” in the dictionary…`, fills: ["definition_of_word"], needs: "givers", status: () => net(),
       async run({ args }) { const w = String(args ?? "").trim().toLowerCase(); if (!w) return { ok: false, gap: "needs_argument", text: "Define which word?" };
         const d = await know.lookup(w); if (!d?.primary) return { ok: false, gap: "no_definition", text: `No giver I can reach defines “${w}”.` };
