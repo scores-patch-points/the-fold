@@ -25,10 +25,12 @@ import { referentsInOrder } from "../../Zenodotus/native/adapters/text/referents
 import { proformsOfParse } from "../../Zenodotus/native/adapters/text/gender-from-corpus.js";
 import { classifyWord } from "../../Zenodotus/native/adapters/text/wordclass.js";
 
-export async function makeLangThread({ lang, hl = "http://127.0.0.1:1" } = {}) {
+export async function makeLangThread({ lang, hl = "http://127.0.0.1:1", onRead = null } = {}) {
   if (!lang || lang === "eng") throw new TypeError("makeLangThread is for a language other than English; English has the full thread (makeThread)");
-  const parser = await rowsOfFor(lang);
-  if (parser.gap) return { gap: { gap: "no_codec", language: lang, detail: parser.gap } };
+  const base = await rowsOfFor(lang);
+  if (base.gap) return { gap: { gap: "no_codec", language: lang, detail: base.gap } };
+  // what this fold reads is handed to whoever keeps the record (the chat writes it to the log, parse-log.mjs)
+  const parser = onRead ? { ...base, rowsOf: (t, o) => { const rows = base.rowsOf(t, o); onRead(String(t ?? ""), rows, base.by ?? null); return rows; } } : base;
   let pr = null; try { pr = priorsFor(lang); } catch { pr = null; }
   const engine = await makeEngine({ hl, lang });
   const commonNoun = (t) => { const c = pr?.posPrior ? classifyWord(t, { posPrior: pr.posPrior }) : null; if (!c?.found || !(c.total > 0)) return false; const n = (u) => c.candidates.filter((x) => x.upos === u).reduce((a, x) => a + x.count, 0); return n("NOUN") > n("PROPN"); };
