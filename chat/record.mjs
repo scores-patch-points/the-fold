@@ -4,15 +4,15 @@
 // empty), so a later system reads the same marks and behaves the same. The text itself is written only as the user's own sentences in
 // this thread's log (the chat's own record), never to the khora gate's log.
 import path from "node:path";
-import os from "node:os";
 import { pathToFileURL } from "node:url";
 import { weaveAsk } from "../../Zenodotus/native/demo/record.mjs";
+import { logDir } from "./log-dir.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, "..", "..", "pharos");
 const P = await import(pathToFileURL(path.join(pharosHome, "lib", "pharos.mjs")).href);
 
-export const LOG_DIR = process.env.CHAT_PHAROS_DIR || path.join(os.homedir(), ".pharos", "fold-demo");   // the same log foldcode's demo writes to
+export const LOG_DIR = logDir();
 export function openLog() {
   const h = P.open("fold-demo", { dir: LOG_DIR, writer: "khora-chat" });
   for (const [name, cell] of [["utterance", "REC·Figure"], ["translation", "REC·Figure"], ["statement", "INS·Figure"], ["referent", "INS·Figure"], ["identity", "SYN·Pattern"], ["frame", "SYN·Pattern"], ["void", "DEF·Ground"], ["thought", "INS·Figure"], ["candidate", "SEG·Pattern"], ["binding", "CON·Figure"], ["verdict", "EVA·Figure"], ["empty", "NUL·Figure"], ["pin", "EVA·Figure"], ["correction", "REC·Figure"], ["read_comparison", "EVA·Figure"], ["assessment", "EVA·Figure"], ["tool", "INS·Figure"], ["turn", "INS·Figure"], ["parse", "SEG·Figure"], ["mention", "SIG·Figure"], ["revision", "REC·Figure"], ["discourse", "REC·Figure"], ["outcome", "REC·Figure"], ["outcome_verdict", "EVA·Figure"]]) {
