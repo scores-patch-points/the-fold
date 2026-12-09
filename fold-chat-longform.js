@@ -1,11 +1,12 @@
 // fold-chat-longform.js — the agent's two open-ended lanes, for asks the block kit has no plan for.
-//   ESSAY   plan → read sources → draft ONE section at a time from numbered facts → check every sentence against the
-//           fact it cites (shared words, every figure present) → cut what fails → assemble with a reference list.
-//           The model writes sentences; it never states a source, a figure or a quote the page did not give it.
+//   ESSAY   read what is about the subject → choose sentences heading by heading, in the source's order → have the model tell
+//           them a few at a time → referee every sentence it writes → set down in the source's words whatever it did not carry.
+//           The model writes sentences; it never names a source, and it plans nothing (fold-chat-sections.js).
 //   EXTRACT a URL → the page's own tables, lists, links and structured data, parsed by the app (no model), with
 //           CSV / JSON to download. Works from this machine's own fetch (extension / bridge) or the page text.
 import * as web from "./fold-chat-web.js";
 import { cutText } from "./fold-chat-cut.js";
+import { DEFAULT_VARIANT, contentOf, shareOf, groupsOf, writeParagraph } from "./fold-chat-sections.js";
 
 const STOP = new Set("about after also been before being between both could does each from have into more most much only other over such than that their them then there these they this those through very were what when where which while will with would your".split(" "));
 export const words = (s) => (String(s).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []).filter((w) => !STOP.has(w));
@@ -21,153 +22,272 @@ export function longKind(ask) {
   return null;
 }
 export const urlOf = (ask) => { let u = (URL_RE.exec(String(ask || "")) || [null])[0]; if (!u) return null; u = u.replace(/[.,;:!?]+$/, ""); while (u.endsWith(")") && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) u = u.slice(0, -1); return u; };
+
+// The subject is what follows "about / on / regarding / covering"; a length said before or after it is not part of it. English.
+const ABOUT = new Set(["about", "on", "regarding", "covering"]);
+const PIECE = new Set(["essay", "article", "paper", "analysis", "write-up", "writeup", "piece", "post"]);
+const isCount = (w) => { const h = String(w ?? "").split("-")[0]; return h.length > 0 && [...h].every((c) => (c >= "0" && c <= "9") || c === ",") && [...h].some((c) => c >= "0" && c <= "9"); };
+const lengthAt = (w, i) => isCount(w[i]) && (String(w[i].split("-")[1] ?? "").toLowerCase().startsWith("word") || String(w[i + 1] ?? "").toLowerCase().startsWith("word"));
 export function topicOf(ask) {
-  const t = one(ask).replace(urlOf(ask) || "", "").replace(/^(please\s+)?(write|draft|compose|make|create|produce)\s+(me\s+)?(an?|the)?\s*(long[- ]?form\s+)?(essay|article|paper|blog post|analysis|write-?up|research)?\s*(of\s+\d+\s+words\s+)?(about|on|regarding|covering)?\s*/i, "").replace(/[.?!]+$/, "").trim();
-  return t || one(ask);
+  const said = one(String(ask || "").replace(urlOf(ask) || "", ""));
+  let w = said.split(" ").filter(Boolean);
+  const at = w.findIndex((x, i) => ABOUT.has(x.toLowerCase()) && !isCount(w[i + 1]));
+  if (at >= 0 && at < w.length - 1) w = w.slice(at + 1);
+  else {
+    w = said.replace(/^(please\s+)?(write|draft|compose|make|create|produce)\s+(me\s+)?(an?|the)?\s*/i, "").split(" ").filter(Boolean);
+    while (w.length && PIECE.has(w.at(-1).toLowerCase())) w.pop();
+  }
+  const n = w.findIndex((_, i) => lengthAt(w, i));
+  if (n > 0) { w = w.slice(0, n); while (w.length && ["in", "of", "about", "around", "roughly"].includes(w.at(-1).toLowerCase())) w.pop(); }
+  let t = w.join(" ");
+  while (t && ".?!,;:".includes(t.at(-1))) t = t.slice(0, -1);
+  return t || said;
 }
 
 /* ============================ ESSAY ============================ */
-const sentencesOf = (t) => cutText(one(t)).map((s) => s.trim()).filter((s) => s.length >= 40 && s.length <= 380 && !/cookie|subscribe|sign up|javascript|\u00a9|all rights|click here/i.test(s));
+// The paragraphs are written by fold-chat-sections.js: sentences in their source's order, a few at a time, each reply refereed, and
+// whatever the model did not carry set down in the source's own words. This file finds the sources, chooses what goes in, and renders.
+const sentencesOf = (t) => cutText(one(t)).map((s) => s.trim()).filter((s) => s.length >= 40 && s.length <= 380 && !/cookie|subscribe|sign up|javascript|©|all rights|click here/i.test(s));
 const overlap = (a, bSet) => { let n = 0; for (const w of a) if (bSet.has(w)) n++; return n; };
-const nums = (s) => (String(s).match(/\d[\d,.]*\d|\d/g) || []).map((x) => x.replace(/,/g, ""));
 
-/** The checkpoint for one drafted sentence: it must cite facts that exist, share most of its content words with them,
- *  and carry no figure the cited facts do not. Returns { ok, refs, text, why }. */
-export function checkSentence(raw, facts) {
-  const refs = []; const text = one(String(raw).replace(/\[(\d+(?:\s*[,;]\s*\d+)*)\]/g, (_, g) => { for (const x of g.split(/[,;]/)) refs.push(+x); return ""; })).replace(/\s+([.,;!?])/g, "$1");
-  if (text.length < 25) return { ok: false, why: "too short" };
-  const cited = [...new Set(refs)].filter((i) => facts[i - 1]);
-  if (!cited.length) return { ok: false, text, why: "cites no fact" };
-  const hay = cited.map((i) => facts[i - 1].text).join(" "); const hayW = new Set(words(hay)), mine = words(text);
-  const share = mine.length ? overlap(mine, hayW) / mine.length : 0;
-  if (share < 0.45) return { ok: false, text, why: `only ${Math.round(share * 100)}% of its words are in the fact it cites` };
-  const hn = new Set(nums(hay)); const bad = nums(text).filter((n) => !hn.has(n));
-  if (bad.length) return { ok: false, text, why: `the figure ${bad[0]} is not in the cited fact` };
-  return { ok: true, text, refs: cited };
+/** Words asked for. The defaults, the floor and the ceiling are product choices, typed in, not measured. */
+export const LENGTH = Object.freeze({ plain: 500, long: 1200, section: 150, least: 150, most: 5000 });
+export function wordsAsked(ask) {
+  const q = String(ask || ""); const w = /(\d[\d,]{2,5})\s*(?:-|\s)?words?/i.exec(q), s = /(\d{1,2})\s*(?:sections|parts|chapters|paragraphs)/i.exec(q);
+  const n = w ? +w[1].replace(/,/g, "") : s ? +s[1] * LENGTH.section : /\b(long|longer|in[- ]depth|detailed|thorough|comprehensive|extensive)\b/i.test(q) ? LENGTH.long : LENGTH.plain;
+  return Math.max(LENGTH.least, Math.min(LENGTH.most, n));
 }
+/** Sentences taken from one heading in one round, and how much of a sentence may already be said before it is left out. Typed in. */
+export const RUN = 3, REPEAT = 0.8;
+
+/** A Wikipedia article as plain text, its own "== headings ==" kept. Any other address: null. */
+export async function readArticle(url, { signal = null, fetchImpl = fetch } = {}) {
+  let u; try { u = new URL(url); } catch { return null; }
+  if (!u.hostname.endsWith(".wikipedia.org") || !u.pathname.startsWith("/wiki/")) return null;
+  const title = decodeURIComponent(u.pathname.slice(6)).split("_").join(" ");
+  try {
+    const r = await fetchImpl(`https://${u.hostname}/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&origin=*&titles=${encodeURIComponent(title)}`, { signal, credentials: "omit" });
+    const j = await r.json();
+    return Object.values(j?.query?.pages || {})[0]?.extract || null;
+  } catch (e) { if (signal?.aborted) throw e; return null; }
+}
+/** The encyclopedia is asked for every essay, whatever the open web does. It throws when it does not answer, so the lane can say so. */
+export async function encyclopedia(topic, { fetchImpl = fetch } = {}) {
+  return (await web.search("wikipedia", topic, 0, { fetchImpl })).results.slice(0, 5).map((h) => ({ title: h.title, url: h.url }));
+}
+/** The pages ABOUT the topic: first the one whose title the topic holds, then those whose title holds that one's. A "(qualified)"
+ *  title is another thing of the same name, so it never joins. */
+export function aboutTopic(topic, pages) {
+  const t = new Set(contentOf(topic));
+  const named = (p) => contentOf(String(p.title).split("(")[0]);
+  const inTopic = (p) => { const c = named(p); return c.length && c.every((x) => t.has(x)) && !String(p.title).includes("(") ? c.length : 0; };
+  const first = [...pages].sort((a, b) => inTopic(b) - inTopic(a))[0];
+  if (!first) return [];
+  const lead = named(first);
+  return [first, ...pages.filter((p) => p !== first && !String(p.title).includes("(") && lead.every((x) => contentOf(p.title).includes(x)))];
+}
+// English Wikipedia's closing sections (its layout guide puts them last): lists of works and links, never prose. A layout rule of
+// that one source, typed in; another language's headings are not known here.
+const APPENDIX = new Set(["see also", "notes", "footnotes", "references", "citations", "bibliography", "sources", "works cited", "further reading", "external links"]);
+/** An article as headed paragraphs of whole sentences: `h` is the nearest heading, `top` the section it sits in. */
+export function paragraphsOf(text, first = "Overview") {
+  let h = first, top = first; const out = [];
+  for (const line of String(text ?? "").split("\n").map(one).filter(Boolean)) {
+    if (line.startsWith("==")) {
+      const name = line.split("=").join("").trim();
+      if (!name) continue;
+      if (!line.startsWith("===")) { if (APPENDIX.has(name.toLowerCase())) break; top = name; }
+      h = name; continue;
+    }
+    // the plain-text export drops a pronunciation and leaves "(; " behind
+    const sentences = sentencesOf(line.split("(; ").join("(")).filter((s) => ".!?\"”)".includes(s.at(-1)));
+    if (sentences.length) out.push({ h, top, sentences });
+  }
+  return out;
+}
+
+/** The part of the sources an ask points at: the words it adds to the article's own title ("the HISTORY of the Suez Canal"), where a
+ *  heading says them. Returns the indices of the opening and that part, or null when no heading does. */
+export function partAsked(facts, topic, title) {
+  const own = new Set(contentOf(title));
+  const asked = contentOf(topic).filter((x) => !own.has(x));
+  if (!asked.length) return null;
+  const hit = facts.map((f) => contentOf(`${f.top ?? ""} ${f.h ?? ""}`).some((x) => asked.includes(x)));
+  return hit.some(Boolean) ? new Set(facts.map((_, i) => i).filter((i) => hit[i] || facts[i].top === "Overview")) : null;
+}
+
+/**
+ * Which sentences go in: the openings of the headings, RUN at a time and round by round, until the asked length is reached. When there
+ * are more headings than the length can hold, headings are taken evenly across the article. A sentence already said (REPEAT) is left.
+ * Returns indices into `facts`, in the sources' order.
+ */
+export function choose(facts, wanted, used = new Set(), only = null) {
+  const said = [...used].map((i) => new Set(contentOf(facts[i]?.text)));
+  const heads = new Map();
+  facts.forEach((f, i) => { if (!used.has(i) && (!only || only.has(i))) { if (!heads.has(f.h)) heads.set(f.h, []); heads.get(f.h).push(i); } });
+  const all = [...heads.values()];
+  if (!all.length) return [];
+  const each = facts.reduce((n, f) => n + f.text.split(" ").length, 0) / facts.length;
+  const fit = Math.max(1, Math.ceil(wanted / each / RUN));
+  const lists = all.length <= fit ? all : Array.from({ length: fit }, (_, k) => all[Math.floor((k * all.length) / fit)]);
+  const take = []; let n = 0;
+  const round = (queues) => {
+    let moved = false;
+    for (const q of queues) {
+      let got = 0;
+      while (n < wanted && got < RUN && q.at < q.list.length) {
+        const i = q.list[q.at++]; moved = true;
+        if (said.some((s) => shareOf(facts[i].text, s) > REPEAT)) continue;
+        said.push(new Set(contentOf(facts[i].text))); take.push(i); n += facts[i].text.split(" ").length; got++;
+      }
+    }
+    return moved;
+  };
+  const first = lists.map((list) => ({ list, at: 0 }));
+  while (n < wanted && round(first));
+  const rest = all.filter((l) => !lists.includes(l)).map((list) => ({ list, at: 0 }));
+  while (n < wanted && round(rest));
+  return take.sort((a, b) => a - b);
+}
+
+const usedOf = (doc) => new Set(doc.sections.flatMap((s) => s.sentences.flatMap((x) => x.refs)).map((r) => r - 1));
+const tally = (doc) => { const all = doc.sections.flatMap((s) => s.sentences); return { all: all.length, quoted: all.filter((x) => x.quoted).length, words: all.reduce((n, x) => n + x.text.split(" ").length, 0) }; };
+const parasOf = (s) => s.sentences.reduce((out, x) => { if (!out.length || out.at(-1)[0].para !== x.para) out.push([x]); else out.at(-1).push(x); return out; }, []);
+const numberer = () => { const order = []; return { order, num: (si) => { let k = order.indexOf(si); if (k < 0) { order.push(si); k = order.length - 1; } return k + 1; } }; };
 
 function renderEssay(doc) {
-  const order = []; const num = (si) => { let k = order.indexOf(si); if (k < 0) { order.push(si); k = order.length - 1; } return k + 1; };
-  const body = doc.sections.map((s) => `<section><h2>${esc(s.h)}</h2><p>${s.sentences.map((x) => esc(x.text) + (x.refs.length ? x.refs.map((r) => `<sup><a href="#r${num(doc.facts[r - 1].src)}">${num(doc.facts[r - 1].src)}</a></sup>`).filter((v, i, a) => a.indexOf(v) === i).join("") : "") + (x.quoted ? " <em class=q>(quoted)</em>" : "")).join(" ")}</p></section>`).join("");
+  const { order, num } = numberer();
+  // a sentence of the model's carries, on hover, the source sentences it was written from, so any claim can be checked in place
+  const from = (x) => x.refs.map((r) => doc.facts[r - 1].text).join(" ");
+  const sentence = (x) => `${x.quoted ? `<span class=q title="the source's own words">${esc(x.text)}</span>` : `<span class=m title="written from: ${esc(from(x))}">${esc(x.text)}</span>`}${[...new Set(x.refs.map((r) => num(doc.facts[r - 1].src)))].map((k) => `<sup><a href="#r${k}">${k}</a></sup>`).join("")}`;
+  const body = doc.sections.map((s) => `<section><h2>${esc(s.h)}</h2>${parasOf(s).map((p) => `<p>${p.map(sentence).join(" ")}</p>`).join("")}</section>`).join("");
   const refs = order.map((si, i) => `<li id="r${i + 1}"><a href="${esc(doc.sources[si].url)}" target="_blank" rel="noopener">${esc(doc.sources[si].title || doc.sources[si].url)}</a></li>`).join("");
-  return `<!doctype html><meta charset=utf-8><title>${esc(doc.title)}</title><style>body{font:17px/1.7 Georgia,serif;max-width:680px;margin:48px auto;padding:0 24px;color:#1b1b1f}h1{font:700 32px/1.2 system-ui,sans-serif;margin:0 0 6px}h2{font:700 20px system-ui,sans-serif;margin:32px 0 8px}.by{font:13px system-ui;color:#666;margin-bottom:24px}sup a{color:#0d7a70;text-decoration:none;font:600 11px system-ui;padding:0 1px}.q{color:#666;font-size:14px}ol{font:14px/1.6 system-ui,sans-serif;padding-left:20px}ol a{color:#0d7a70}p{margin:0}</style><h1>${esc(doc.title)}</h1><div class=by>${doc.sections.length} sections · ${order.length} sources · every sentence checked against the source it cites</div>${body}<h2>Sources</h2><ol>${refs}</ol>`;
+  const t = tally(doc);
+  return `<!doctype html><meta charset=utf-8><title>${esc(doc.title)}</title><style>body{font:17px/1.7 Georgia,serif;max-width:680px;margin:48px auto;padding:0 24px;color:#1b1b1f}h1{font:700 32px/1.2 system-ui,sans-serif;margin:0 0 6px}h2{font:700 20px system-ui,sans-serif;margin:32px 0 8px}.by{font:13px system-ui;color:#666;margin-bottom:24px}sup a{color:#0d7a70;text-decoration:none;font:600 11px system-ui;padding:0 1px}.q{text-decoration:underline dotted #999;text-underline-offset:4px}.m{cursor:help}.m:hover{background:#eef6f4}ol{font:14px/1.6 system-ui,sans-serif;padding-left:20px}ol a{color:#0d7a70}p{margin:0 0 14px}</style><h1>${esc(doc.title)}</h1><div class=by>${t.words} words · ${order.length} source${order.length === 1 ? "" : "s"} · ${t.quoted} of ${t.all} sentences are the sources' own words (dotted underline). The rest are the model's: hover one to see what it was written from. The check can miss a swap of who did what.</div>${body}<h2>Sources</h2><ol>${refs}</ol>`;
 }
-const essayMd = (doc) => { const html = renderEssay(doc); void html; const order = []; const num = (si) => { let k = order.indexOf(si); if (k < 0) { order.push(si); k = order.length - 1; } return k + 1; };
-  const b = doc.sections.map((s) => `## ${s.h}\n\n${s.sentences.map((x) => x.text + (x.refs.length ? " " + [...new Set(x.refs.map((r) => `[${num(doc.facts[r - 1].src)}]`))].join("") : "")).join(" ")}`).join("\n\n");
-  return `# ${doc.title}\n\n${b}\n\n## Sources\n\n${order.map((si, i) => `${i + 1}. [${doc.sources[si].title || doc.sources[si].url}](${doc.sources[si].url})`).join("\n")}\n`; };
+const essayMd = (doc) => {
+  const { order, num } = numberer(); const t = tally(doc);
+  const body = doc.sections.map((s) => `## ${s.h}\n\n${parasOf(s).map((p) => p.map((x) => x.text + " " + [...new Set(x.refs.map((r) => `[${num(doc.facts[r - 1].src)}]`))].join("")).join(" ")).join("\n\n")}`).join("\n\n");
+  return `# ${doc.title}\n\n_${t.quoted} of ${t.all} sentences are the sources' own words; the rest are the model's, checked against them._\n\n${body}\n\n## Sources\n\n${order.map((si, i) => `${i + 1}. [${doc.sources[si].title || doc.sources[si].url}](${doc.sources[si].url})`).join("\n")}\n`;
+};
 const essayOut = (doc) => ({ html: renderEssay(doc), files: [{ name: "essay.md", mime: "text/markdown", text: essayMd(doc) }], doc });
 
-const FALLBACK_HEADS = ["Background", "Key points", "Considerations", "Impact", "Debates", "Examples", "Context", "Outlook", "Origins", "Legacy", "Methods", "Limits"];
-/** How long: "1500 words", "10 sections", "longer"/"in depth". Words ≈ 100 per section (four restated sentences). */
-export function lengthOf(ask, base = 4) {
-  const q = String(ask || ""); const w = /(\d[\d,]{2,5})\s*(?:-|\s)?words?/i.exec(q), s = /(\d{1,2})\s*(?:sections|parts|chapters|paragraphs)/i.exec(q);
-  if (s) return Math.max(2, Math.min(16, +s[1]));
-  if (w) return Math.max(2, Math.min(16, Math.round(+w[1].replace(/,/g, "") / 100)));
-  return /\b(long|longer|in[- ]depth|detailed|thorough|comprehensive|extensive)\b/i.test(q) ? base * 2 : base;
-}
-function parseHeads(raw, n = 3) {
-  const out = []; for (const l of String(raw || "").split("\n")) { const h = one(l.replace(/^[\s\-*\d.)#]+/, "").replace(/[*_`"]/g, "").replace(/[:.]+$/, "")); if (h.length >= 3 && h.length <= 40 && h.split(" ").length <= 5 && !out.some((x) => x.toLowerCase() === h.toLowerCase())) out.push(h); }
-  return out.slice(0, n);
-}
-
-async function draftSection({ h, topic, facts, pick, complete, signal, onNote }) {
-  // One fact at a time: the model restates a single sentence; the app knows which fact it rests on, so the citation is the app's.
-  const kept = [];
-  for (const f of pick) {
-    if (signal?.aborted) break;
-    let ok = null;
-    for (let attempt = 0; attempt < 2 && !ok; attempt++) {
-      const raw = await complete([{ role: "user", content: `Restate this sentence in your own plain words as ONE sentence. Keep every name and number exactly. Add nothing.\n\nSentence: ${f.text}\n\nRestated:` }], { maxTokens: 90, signal, stop: "line" });
-      const text = one(String(raw).replace(/^["'\s]+|["'\s]+$/g, "").split("\n")[0]);
-      const v = checkSentence(text + " [1]", [f]);
-      if (v.ok && text.toLowerCase() !== f.text.toLowerCase()) ok = { text: v.text, refs: [facts.indexOf(f) + 1] };
-      else onNote?.(`cut: \u201c${(v.text || text).slice(0, 90)}\u201d \u2014 ${v.ok ? "it only repeats the source" : v.why}`);
-    }
-    kept.push(ok || { text: f.text, refs: [facts.indexOf(f) + 1], quoted: true });
+/** Write the chosen sentences under one heading (appending when the essay already has it). Pushes a step. */
+async function writeSection(doc, heading, picked, { complete, signal = null, onStep = () => {}, onLive = () => {}, variant = DEFAULT_VARIANT } = {}) {
+  onLive(`writing “${heading}”`);
+  let sec = doc.sections.find((s) => s.h === heading);
+  const fresh = !sec;
+  if (fresh) sec = { h: heading, sentences: [] };
+  let para = sec.sentences.length ? sec.sentences.at(-1).para + 1 : 0;
+  const cut = []; let failed = null, own = 0, quoted = 0;
+  for (const idx of groupsOf(picked, variant.group)) {
+    if (signal?.aborted) return null;
+    let p; try { p = await writeParagraph(idx.map((i) => doc.facts[i].text), { topic: doc.topic, variant, before: sec.sentences.at(-1)?.text ?? "", complete, signal }); }
+    catch (e) { if (signal?.aborted) return null; throw e; }
+    for (const l of p.lines) { sec.sentences.push({ text: l.text, refs: l.from.map((j) => idx[j] + 1), quoted: l.quoted, para }); l.quoted ? quoted++ : own++; }
+    cut.push(...p.cut); failed = p.failed || failed; para++;
   }
-  return kept;
+  if (!sec.sentences.length) return null;
+  if (fresh) doc.sections.push(sec);
+  const notes = [`${own} sentence${own === 1 ? "" : "s"} in the model's words, ${quoted} quoted from the sources`];
+  if (cut.length) notes.push(`cut ${cut.length}: “${cut[0].text.slice(0, 80)}” — ${cut[0].why}`);
+  if (failed) notes.push(`the model failed: ${failed}`);
+  onStep({ label: heading, by: own ? "model" : "app", ok: true, text: "", notes, errors: [], artifact: essayOut(doc) });
+  return sec;
 }
 
 let _memo = null;
+const addSource = (doc, url, title) => { let si = doc.sources.findIndex((s) => s.url === url); if (si < 0) { doc.sources.push({ url, title: title || url }); si = doc.sources.length - 1; } return si; };
+const addFacts = (doc, paragraphs, src, seen) => { for (const p of paragraphs) for (const text of p.sentences) { const k = text.toLowerCase(); if (seen.has(k)) continue; seen.add(k); doc.facts.push({ text, src, h: p.h, top: p.top ?? p.h }); } };
+
 /** runEssay(ask, { complete, signal, onStep, onLive }) → { ok, html, files, doc, why } */
-export async function runEssay(ask, { complete, signal = null, onStep = () => {}, onLive = () => {}, searchWeb = web.searchWeb } = {}) {
-  const topic = topicOf(ask); const nSec = lengthOf(ask);
-  onLive(`reading the web for “${topic.slice(0, 50)}”`);
-  _memo = _memo || web.makeMemo();
-  const found = await searchWeb(topic, { effort: web.normEffort("deep", "balanced"), memo: _memo, onStep: (s) => { if (s.phase === "reading") onLive(`reading ${s.site || s.url}`); } });
-  if (signal?.aborted) return { ok: false, why: "stopped" };
-  const sources = []; const facts = []; const seen = new Set(); const tset = new Set(words(topic));
-  const add = (text, p) => { let si = sources.findIndex((s) => s.url === p.url); if (si < 0) { sources.push({ url: p.url, title: p.title || p.ref || p.url }); si = sources.length - 1; } for (const s of sentencesOf(text)) { const k = s.toLowerCase(); if (seen.has(k)) continue; seen.add(k); facts.push({ text: s, src: si, sc: overlap(words(s), tset) }); } };
-  for (const p of found.passages || []) add(p.text, { url: p.url, title: String(p.ref || "").split(" \u2014 ").pop() });
-  for (const pg of found.pages || []) { const ranked = sentencesOf(pg.text).map((s) => ({ s, sc: overlap(words(s), tset) })).sort((a, b) => b.sc - a.sc).slice(0, 14).map((x) => x.s); add(ranked.join(" "), { url: pg.url, title: String(pg.ref || "").split(" \u2014 ").pop() }); }
-  const nPages = (found.pages || []).length;
-  onStep({ label: "sources", by: "app", ok: facts.length >= 4, text: "", notes: [`${nPages} page${nPages === 1 ? "" : "s"} read, ${facts.length} checkable sentences from ${sources.length} source${sources.length === 1 ? "" : "s"}`], errors: facts.length >= 4 ? [] : [{ code: "no sources", msg: facts.length ? "too little was read to write from" : `nothing readable was found for “${topic}”. The model does not write without sources`, fix: "" }] });
-  if (facts.length < 4) return { ok: false, why: "no sources" };
-  // the plan: an overview, then headings the model proposes (the app falls back to fixed ones)
-  onLive("planning the sections");
-  let heads = [];
-  try { heads = parseHeads(await complete([{ role: "user", content: `Give ${nSec - 1} short section headings (two to four words each, all different) for an essay about "${topic}". One per line. No numbers, no commentary.` }], { maxTokens: 20 + 12 * nSec, signal, stop: "none" }), nSec - 1); } catch (e) { if (signal?.aborted) return { ok: false, why: "stopped" }; }
-  const modelHeads = heads.length >= Math.min(2, nSec - 1); if (!modelHeads) heads = FALLBACK_HEADS.slice(0, nSec - 1); else if (heads.length < nSec - 1) heads = [...heads, ...FALLBACK_HEADS.filter((h) => !heads.some((x) => x.toLowerCase() === h.toLowerCase()))].slice(0, nSec - 1);
-  const plan = ["Overview", ...heads];
-  onStep({ label: "outline", by: modelHeads ? "model" : "app", ok: true, text: "", notes: [plan.map((h, i) => `${i + 1}. ${h}`).join("  ·  ") + (modelHeads ? "" : " (the model proposed none that held, so the app set these)")], errors: [] });
-  const doc = { title: topic.charAt(0).toUpperCase() + topic.slice(1), topic, sources, facts, sections: [] };
-  const used = new Set();
-  for (const h of plan) {
+export async function runEssay(ask, { complete, signal = null, onStep = () => {}, onLive = () => {}, searchWeb = web.searchWeb, findArticles = encyclopedia, read = readArticle, variant = DEFAULT_VARIANT } = {}) {
+  const topic = topicOf(ask), wanted = wordsAsked(ask);
+  const doc = { title: topic.charAt(0).toUpperCase() + topic.slice(1), topic, sources: [], facts: [], sections: [] };
+  const seen = new Set();
+  onLive(`reading about “${topic.slice(0, 50)}”`);
+  let articles = [], refused = null;
+  try { articles = aboutTopic(topic, await findArticles(topic)); } catch (e) { refused = String(e?.message || e); }
+  for (const a of articles) {
     if (signal?.aborted) return { ok: false, why: "stopped" };
-    const s = await addSection(doc, h, { complete, signal, used, onStep, onLive });
-    void s;
+    if (doc.facts.reduce((n, f) => n + f.text.split(" ").length, 0) >= wanted * 2) break;   // twice what is asked is enough to choose from
+    const text = await read(a.url, { signal });
+    if (text) addFacts(doc, paragraphsOf(text), addSource(doc, a.url, a.title), seen);
+  }
+  // No encyclopedia article: the open web, said out loud, keeping only sentences that name the subject (two of its words when it has
+  // two). The page reader hands menus over with the article, and nothing here can tell them apart reliably.
+  if (!doc.facts.length) {
+    onStep({ label: "encyclopedia", by: "app", ok: false, text: "", notes: ["writing from open web pages instead; their text can carry menus and captions"], errors: [{ code: "no article", msg: refused || `no article about “${topic}” could be read`, fix: "" }] });
+    _memo = _memo || web.makeMemo();
+    const found = await searchWeb(topic, { effort: web.normEffort("deep", "balanced"), memo: _memo, onStep: (s) => { if (s.phase === "reading") onLive(`reading ${s.site || s.url}`); } });
+    const t = new Set(contentOf(topic)), need = Math.min(2, t.size);
+    const names = (s) => new Set(contentOf(s).filter((x) => t.has(x))).size >= need && !s.includes("&#");
+    // the passages the search chose for the query first; whole pages only when it chose none
+    for (const pg of (found.passages?.length ? found.passages : found.pages) || []) {
+      const title = String(pg.ref || pg.url).split(" — ").pop();
+      const sentences = sentencesOf(pg.text).filter(names);
+      if (sentences.length) addFacts(doc, [{ h: title.split(" | ")[0], sentences }], addSource(doc, pg.url, title), seen);
+    }
+  }
+  if (signal?.aborted) return { ok: false, why: "stopped" };
+  const enough = doc.facts.length >= 4;
+  onStep({ label: "sources", by: "app", ok: enough, text: "", notes: [`${doc.facts.length} sentences from ${doc.sources.length} source${doc.sources.length === 1 ? "" : "s"}`], errors: enough ? [] : [{ code: "no sources", msg: doc.facts.length ? "too little was read to write from" : `nothing readable was found about “${topic}”. The model does not write without sources`, fix: "" }] });
+  if (!enough) return { ok: false, why: "no sources" };
+  // the part the ask points at first; the rest only if that part is too short for the length asked
+  const part = partAsked(doc.facts, topic, doc.sources[0]?.title ?? "");
+  let picked = choose(doc.facts, wanted, new Set(), part);
+  const wordsIn = (list) => list.reduce((n, i) => n + doc.facts[i].text.split(" ").length, 0);
+  if (part && wordsIn(picked) < wanted) picked = [...picked, ...choose(doc.facts, wanted - wordsIn(picked), new Set(picked))].sort((a, b) => a - b);
+  const heads = [...new Set(picked.map((i) => doc.facts[i].h))];
+  onStep({ label: "outline", by: "app", ok: true, text: "", notes: [heads.map((h, i) => `${i + 1}. ${h}`).join("  ·  ")], errors: [] });
+  for (const h of heads) {
+    if (signal?.aborted) return { ok: false, why: "stopped" };
+    await writeSection(doc, h, picked.filter((i) => doc.facts[i].h === h), { complete, signal, onStep, onLive, variant });
   }
   if (!doc.sections.length) return { ok: false, why: "nothing held", ...essayOut(doc) };
+  const t = tally(doc);
+  if (t.words < wanted * 0.8) onStep({ label: "length", by: "app", ok: false, text: "", notes: [], errors: [{ code: "short", msg: `${t.words} words of the ${wanted} asked: the sources hold no more, and nothing is padded`, fix: "" }] });
   return { ok: true, ...essayOut(doc) };
 }
 
-/** Draft one section from the facts not yet used. Pushes a step; appends to doc.sections on success. */
+/** One more section on `heading`, from sentences not yet used. */
 export async function addSection(doc, heading, opts = {}) {
-  const { complete, signal = null, onStep = () => {}, onLive = () => {} } = opts; let used = opts.used || null;
-  used = used || new Set(doc.sections.flatMap((s) => s.sentences.flatMap((x) => x.refs)).map((r) => r - 1));
-  const hw = new Set([...words(heading), ...(heading === "Overview" || !words(heading).length ? words(doc.topic) : [])]), tw = new Set(words(doc.topic));
-  const rank = () => doc.facts.map((f, i) => ({ f, i, sc: overlap(words(f.text), hw) * 3 + overlap(words(f.text), tw) })).filter((x) => !used.has(x.i) && x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, opts.per || 4);
-  let ranked = rank();
-  onLive(`drafting “${heading}”`);
-  if (ranked.length < 2) { await gatherMore(doc, `${doc.topic} ${heading}`, { signal, onLive, searchWeb: opts.searchWeb }); ranked = rank(); }
-  if (ranked.length < 2) { onStep({ label: heading, by: "app", ok: false, text: "", notes: [], errors: [{ code: "no ground", msg: `the sources hold too little for “${heading}”, so the section was left out`, fix: "" }] }); return null; }
-  const pick = ranked.map((x) => x.f); const notes = [];
-  let kept = []; try { kept = await draftSection({ h: heading, topic: doc.topic, facts: doc.facts, pick, complete, signal, onNote: (n) => notes.push(n) }); } catch (e) { if (signal?.aborted) return null; notes.push("the model failed: " + String(e?.message || e)); }
-  let by = "model";
-  const nq = kept.filter((x) => x.quoted).length; if (nq) notes.push(`${nq} sentence${nq === 1 ? "" : "s"} quoted as written: the model\u2019s restatement did not hold`); if (nq === kept.length) by = "app";
-  for (const r of ranked) used.add(r.i);
-  const sec = { h: heading, sentences: kept }; doc.sections.push(sec);
-  onStep({ label: heading, by, ok: true, text: "", notes: [`${kept.length} sentence${kept.length === 1 ? "" : "s"} set down`, ...notes.slice(0, 4)], errors: [], artifact: essayOut(doc) });
-  return sec;
+  const { signal = null, onStep = () => {}, onLive = () => {} } = opts;
+  const hw = new Set(contentOf(heading));
+  const rank = () => { const used = usedOf(doc); return doc.facts.map((f, i) => ({ i, sc: overlap(contentOf(f.text), hw) + overlap(contentOf(f.h ?? ""), hw) * 3 })).filter((x) => !used.has(x.i) && x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, RUN * 2).map((x) => x.i).sort((a, b) => a - b); };
+  let picked = rank();
+  if (picked.length < 2) { await gatherMore(doc, `${doc.topic} ${heading}`, { signal, onLive, searchWeb: opts.searchWeb }); picked = rank(); }
+  if (picked.length < 2) { onStep({ label: heading, by: "app", ok: false, text: "", notes: [], errors: [{ code: "no ground", msg: `the sources hold too little for “${heading}”, so the section was left out`, fix: "" }] }); return null; }
+  return writeSection(doc, heading, picked, opts);
 }
 
 /** Read more of the web for a narrower query and add its checkable sentences to the essay's facts and sources. */
 export async function gatherMore(doc, query, { signal = null, onLive = () => {}, searchWeb = web.searchWeb } = {}) {
   onLive(`reading more on “${query.slice(0, 50)}”`);
-  _memo = _memo || web.makeMemo(); const before = doc.facts.length; const seen = new Set(doc.facts.map((f) => f.text.toLowerCase())); const qset = new Set(words(query));
+  _memo = _memo || web.makeMemo(); const before = doc.facts.length; const seen = new Set(doc.facts.map((f) => f.text.toLowerCase())); const qset = new Set(contentOf(query));
   let found; try { found = await searchWeb(query, { effort: "deep", memo: _memo, onStep: (s) => { if (s.phase === "reading") onLive(`reading ${s.site || s.url}`); } }); } catch (e) { return 0; }
   if (signal?.aborted) return 0;
   for (const p of [...(found.pages || []), ...(found.passages || [])]) {
-    const url = p.url; let si = doc.sources.findIndex((s) => s.url === url); if (si < 0) { doc.sources.push({ url, title: String(p.ref || url).split(" \u2014 ").pop() }); si = doc.sources.length - 1; }
-    for (const s of sentencesOf(p.text).map((s) => ({ s, sc: overlap(words(s), qset) })).sort((a, b) => b.sc - a.sc).slice(0, 14).map((x) => x.s)) { const k = s.toLowerCase(); if (seen.has(k)) continue; seen.add(k); doc.facts.push({ text: s, src: si, sc: 0 }); }
+    const best = sentencesOf(p.text).map((s, i) => ({ s, i, sc: overlap(contentOf(s), qset) })).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 14).sort((a, b) => a.i - b.i).map((x) => x.s);
+    if (best.length) addFacts(doc, [{ h: String(p.ref || "").split(" — ").pop() || "More", sentences: best }], addSource(doc, p.url, String(p.ref || p.url).split(" — ").pop()), seen);
   }
   return doc.facts.length - before;
 }
 
-/** "make it longer" / "1500 words" / "add 4 more sections": more sections on what the essay has not covered. */
-export async function extendEssay(doc, ask, { complete, signal = null, onStep = () => {}, onLive = () => {} } = {}) {
-  const have = doc.sections.length; const m = /add\s+(\d{1,2})\s+more/i.exec(ask);
-  const target = m ? have + +m[1] : /(?:words?|sections|parts)/i.test(ask) ? lengthOf(ask) : have + 4;
-  const need = Math.max(0, Math.min(16, target) - have);
-  if (!need) { onStep({ label: "length", by: "app", ok: true, text: "", notes: [`already ${have} sections; ask for a larger number, or “make it longer”`], errors: [] }); return 0; }
-  onLive("planning more sections");
-  let heads = []; try { heads = parseHeads(await complete([{ role: "user", content: `An essay on "${doc.topic}" already has these sections: ${doc.sections.map((s) => s.h).join(", ")}. Give ${need} NEW short section headings (two to four words each) on aspects not yet covered. One per line. No numbers, no commentary.` }], { maxTokens: 20 + 12 * need, signal, stop: "none" }), need); } catch (e) { if (signal?.aborted) return 0; }
-  const taken = () => doc.sections.map((s) => s.h.toLowerCase()).concat(heads.map((h) => h.toLowerCase()));
-  heads = heads.filter((h) => !doc.sections.some((s) => s.h.toLowerCase() === h.toLowerCase()));
-  for (const f of FALLBACK_HEADS) if (heads.length < need && !taken().includes(f.toLowerCase())) heads.push(f);
-  onStep({ label: "outline", by: "model", ok: true, text: "", notes: [`adding ${heads.length}: ` + heads.join("  ·  ")], errors: [] });
-  const used = new Set(doc.sections.flatMap((s) => s.sentences.flatMap((x) => x.refs)).map((r) => r - 1)); let added = 0;
-  for (const h of heads) { if (signal?.aborted) break; if (await addSection(doc, h, { complete, signal, used, onStep, onLive })) added++; }
+/** "make it longer" / "1500 words" / "add 4 more sections": more of what the sources hold and the essay has not used. */
+export async function extendEssay(doc, ask, opts = {}) {
+  const { signal = null, onStep = () => {}, onLive = () => {} } = opts;
+  const have = tally(doc).words; const m = /add\s+(\d{1,2})\s+more/i.exec(ask);
+  const wanted = m ? +m[1] * LENGTH.section : /(?:words?|sections|parts)/i.test(ask) ? wordsAsked(ask) - have : LENGTH.section * 3;
+  if (wanted <= 0) { onStep({ label: "length", by: "app", ok: true, text: "", notes: [`already ${have} words; ask for a larger number, or “make it longer”`], errors: [] }); return 0; }
+  let picked = choose(doc.facts, wanted, usedOf(doc));
+  if (!picked.length) { await gatherMore(doc, doc.topic, { signal, onLive, searchWeb: opts.searchWeb }); picked = choose(doc.facts, wanted, usedOf(doc)); }
+  if (!picked.length) { onStep({ label: "length", by: "app", ok: false, text: "", notes: [], errors: [{ code: "no ground", msg: "the sources hold nothing more to add", fix: "" }] }); return 0; }
+  let added = 0;
+  for (const h of [...new Set(picked.map((i) => doc.facts[i].h ?? "More"))]) {
+    if (signal?.aborted) break;
+    if (await writeSection(doc, h, picked.filter((i) => (doc.facts[i].h ?? "More") === h), opts)) added++;
+  }
   return added;
 }
 
