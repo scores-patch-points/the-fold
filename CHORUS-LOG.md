@@ -134,3 +134,12 @@ fast: 2 files · law: ok · talk.test.mjs and talk-reader.test.mjs pass; replaye
 |---|---|---|---|---|
 | Feynman | numeric constant | chat/talk.mjs:157 | noted | "a few words" (3) after the model's own talk is declared, not measured; route() already reads length the same way |
 | Dijkstra | word list | chat/talk.mjs:16 | noted | the English follow-on words moved up unchanged; the rest of the rule reads UD features, any language the reader reads |
+
+## 2026-12-08 — message kinds by marks and the model's guess, not typed words; translations with English left in are refused (chat/talk-by-marks)
+fast: 6 files · law: ok · no new regex · talk, talk-reader, translate, said-earlier tests pass; replayed with gemma2:2b in 8 languages
+| lens | citation | file:line | verdict | one line |
+|---|---|---|---|---|
+| Diaconis | measurement | chat/talk.mjs:75 | noted | the 14/14, 1/12 figure is EXPLORATORY (hand-written messages), labelled in the comment; it steers an instruction, it is no verdict |
+| Feynman | numeric constant | chat/talk.mjs:165 | noted | "few words" (3) and "short question" (6) are declared, not measured |
+| Dijkstra | case folding | chat/talk.mjs:157 | noted | lemma and form lower-cased to meet what was said; marks are UD's |
+Remaining typed-in English in talk.mjs from before today (OPINION, SELF_WORDS, REACH, MODALS, ADVICE_NOUNS, TELLING, SELF_STANCE, SELF_IS) is unchanged: a typed gap under rule 8.
