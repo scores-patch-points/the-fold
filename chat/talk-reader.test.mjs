@@ -1,7 +1,7 @@
 // talk-reader.test.mjs — through the real reader: which messages call for talk, and which sentences of a model's draft are refused. Skips without the priors.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shapeOf, refusal } from "./talk.mjs";
+import { shapeOf, refusal, bearsOn, talk } from "./talk.mjs";
 
 let rows = null, why = null;
 try { const { rowsOfFor } = await import("../../Zenodotus/native/reading.js"); const p = await rowsOfFor("eng"); rows = (t) => p.rowsOf(t); rows("Hello there."); }
@@ -32,6 +32,41 @@ test("refused: a fact with a name or figure nobody gave, or a claim about the pe
   for (const s of ["The Eiffel Tower was built in 1889.", "Honey bees visit about 2000 flowers a day.", "You bought a new car yesterday."]) assert.ok(check(s), s);
   assert.ok(check("Tamsin hates early mornings.", "my friend Tamsin moved", ["tamsin"]));
 });
+test("refused: a claim after a warm opening; allowed: a feeling or a suggestion after one", T, () => {
+  for (const s of ["That's cool, you'll need it for that project.", "How lovely, you grow your own vegetables."]) assert.ok(check(s, "Kai lent me a stapler"), s);
+  for (const s of ["That's rough, you must be tired.", "Nice, you can use it tonight."]) assert.equal(check(s, "I made soup tonight"), null, s);
+});
 test("allowed: warmth, suggestions, questions", T, () => {
   for (const s of ["I don't have days of my own.", "I am not a person.", "I never sleep, but you should.", "I'm sorry to hear that.", "That sounds exhausting.", "I can help you word it.", "Try a short walk before bed.", "You might ask them what upset them.", "What happened today?", "I'm here if you want to talk."]) assert.equal(check(s), null, s);
 });
+
+// ---- WHAT THE MODEL IS HANDED (found 2026-12-08: a horse told of earlier came back in "how are you?", "how do I cook rice?" and "bye")
+const told = ["Ingrid repainted her canoe in April."];
+const history = [{ you: told[0], it: "Got it." }, { you: "Did Ingrid sell the canoe?", it: "Not that you've told me." }];
+const given = (message, h = history) => bearsOn(rows(message), h, told);
+const nothing = (m) => { const g = given(m); assert.deepEqual([g.history.length, g.told.length], [0, 0], m); };
+
+test("on its own: nothing earlier is handed", T, () => {
+  for (const m of ["How are you this evening?", "How's it going?", "How are things?", "Good afternoon!", "How do I descale a kettle?", "Any ideas for a picnic?", "I planted tulips today.", "My car broke down."]) nothing(m);
+});
+test("about something told: what was told and the earlier turns", T, () => {
+  for (const m of ["Should she varnish it too?", "What do you think of Ingrid doing that?", "Any tips for the canoe?", "Why would they do that?"]) assert.deepEqual(given(m).told, told, m);
+});
+test("follows on: the last exchange only", T, () => {
+  for (const m of ["Thanks, that helps.", "What do you make of it?"]) { const g = given(m); assert.deepEqual([g.history, g.told], [history.slice(-1), []], m); }
+  const asked = [...history, { you: "I am bored.", it: "Would you like a riddle?", voice: "model" }];
+  assert.deepEqual(given("Yes please.", asked).history, asked.slice(-1), "an answer to the chat's question");
+  assert.deepEqual(given("Another one.", asked).history, asked.slice(-1), "a few words after the model's own talk");
+});
+test("greetings and questions about the program's own day are about the program", T, () => {
+  for (const t of ["How was your weekend?", "What's your favourite season?", "How's it going?", "How is everything?", "How are things?"]) assert.equal(shape(t), "about-me", t);
+  for (const t of ["How was it?", "How do I make things go faster?", "How are things at the allotment?"]) assert.notEqual(shape(t), "about-me", t);
+});
+test("what talk() sends the model holds nothing it was not asked about; a draft keeps what it had", T, async () => {
+  process.env.FOLD_MOUTH ||= "stand-in";
+  const sent = async (message, shape) => { let out = ""; await talk({ message, shape, history, told, rowsOf: rows, split: (x) => [x], generate: async (m) => { out = m.map((x) => x.content).join(" "); return "Hello."; } }); return out; };
+  for (const [m, sh] of [["How are you this evening?", "about-me"], ["Good afternoon!", "social"], ["How do I descale a kettle?", "advice"], ["I planted tulips today.", "told"]]) assert.ok(!(await sent(m, sh)).includes("canoe"), m);
+  assert.ok((await sent("Any tips for the canoe?", "advice")).includes("canoe"));
+  assert.ok((await sent("Write her a note.", "make")).includes("canoe"));
+});
+
