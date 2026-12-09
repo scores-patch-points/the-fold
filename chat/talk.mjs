@@ -12,6 +12,8 @@ const first = (r) => (r.upos === "PRON" || r.upos === "DET") && feats(r).include
 const you = (r) => (r.upos === "PRON" && (feats(r).includes("Person=2") || low(r) === "you"));
 
 // ---- DECLARED, typed in, English: the few words each shape and each check is read by
+// what refers back to what was just said: "another one", "make it shorter", "do they ...", "something vegetarian"
+const BACK = new Set(["one", "it", "that", "this", "they", "them", "those", "these", "another", "more", "something", "first", "second", "other", "else"]);
 const MODALS = new Set(["can", "could", "will", "would", "may", "might", "shall", "should", "must"]);
 const ADVICE_NOUNS = new Set(["tip", "idea", "advice", "suggestion", "recommendation", "way", "option"]);
 const TELLING = new Set(["tell", "explain", "describe", "define"]);
@@ -47,8 +49,14 @@ export function shapeOf(rows, { act = null } = {}) {
   const how = tail.some((r) => low(r) === "how") && tail.some((r) => low(r) === "do");
   if (asks && mine && (should || how)) return "advice";
   if (asks && tail.some((r) => r.upos === "NOUN" && ADVICE_NOUNS.has(low(r)))) return "advice";
-  // asked of the program itself: how it is, what it likes or thinks
+  // asked of the program itself: how it is, what it likes or thinks, how its day was ("your day")
   if (asks && youSubject && (OPINION.has(low(root)) || words.some((r) => low(r) === "how"))) return "about-me";
+  const yours = words.some((r) => you(r) && r.deprel === "nmod:poss"), subjects = words.filter((r) => String(r.deprel).startsWith("nsubj"));
+  if (asks && yours && !mine && words.some((r) => ["how", "what"].includes(low(r))) && !subjects.some((r) => first(r))) return "about-me";
+  // a greeting that asks how you are without saying "you" ("how's it going?", "how are things?"), naming nothing of its own: it is not about what was told
+  const general = (r) => ["thing", "everything"].includes(low(r));
+  if (asks && words.some((r) => low(r) === "how") && subjects.length && subjects.every((r) => general(r) || (low(r) === "it" && words.some((v) => v.id === r.head && low(v) === "go")))
+    && !words.some((r) => (r.upos === "NOUN" || r.upos === "PROPN") && !general(r))) return "about-me";
   if (act === "social") return "social";
   return null;
 }
@@ -71,8 +79,8 @@ const ASK = Object.freeze({
   make: "Do what the person asks. If they ask for a message or other writing, give the text itself, ready to use, with [square brackets] for any detail you were not given. If they ask you to reword something, keep its meaning and who is asking whom.",
   advice: "Give a few practical suggestions that fit what they said. If you need to know one thing first, ask it at the end.",
   social: "Reply as a good listener would: one to three sentences, taking up what they said. You may ask one friendly question.",
-  "about-me": "Say honestly that as a program you do not experience that, in one sentence, then turn to the person with a question.",
-  told: "The person just told you something. React in one or two short sentences to what they said, and you may ask one question about it. Do not repeat it back word for word, and add nothing they did not say.",
+  "about-me": "The person asks about you. Say honestly, in one short sentence, that as a program you have no days, feelings or tastes of your own, then turn to them with a question.",
+  told: "The person just told you something about their life. Reply with one short, natural sentence that takes it in, as a friend would. Do not offer help, and do not guess what they need or what happens next.",
 });
 
 const bare = (t) => String(t ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");   // regex-ok: letters and digits apart, any script
@@ -118,21 +126,44 @@ export function refusal(rows, { said, names = new Set(), shape, universal = fals
   const told = (r) => said.has(low(r)) || said.has(String(r.form).toLowerCase());
   // a fact about the world that carries a name or a figure nobody gave
   if (words.some((r) => (r.upos === "PROPN" || r.upos === "NUM") && !told(r))) return "a name or a figure nobody gave, stated as fact";
-  // a claim about the person, or about someone they told of
-  const subjects = words.filter((r) => String(r.deprel).startsWith("nsubj"));
-  if (subjects.some((r) => you(r) || names.has(low(r)))) {
-    const content = words.filter((r) => ["NOUN", "VERB", "PROPN", "ADJ"].includes(r.upos));
-    const felt = ["be", "sound", "seem"].includes(low(root)) || root.upos === "ADJ";
-    if (!felt && content.some((r) => !told(r))) return "a claim about you or your people that you did not make";
-  }
+  // a claim about the person, or about someone they told of, read off the claim's OWN verb (a warm opening used to excuse what followed it: "That's cool,
+  // you'll need it for that project"). A feeling ("you must be tired") or a suggestion ("you can bring it") is no claim; "you will" is one.
+  const claims = words.filter((r) => String(r.deprel).startsWith("nsubj") && (you(r) || names.has(low(r)))).map((r) => at(r.head)).filter((v) => v
+    && !kids(v).some((r) => r.upos === "AUX" && MODALS.has(low(r)) && low(r) !== "will") && !["be", "sound", "seem"].includes(low(v)) && v.upos !== "ADJ");
+  if (claims.length && words.some((r) => ["NOUN", "VERB", "PROPN", "ADJ"].includes(r.upos) && !told(r))) return "a claim about you or your people that you did not make";
   return null;
+}
+
+// WHAT THE MODEL IS HANDED IS WHAT THE MESSAGE IS ABOUT (found 2026-12-08: asked "How are you today?" after a horse had been told of, it was handed that
+// sentence and the turns about it, and answered "I do not experience selling a horse"; "how do I cook rice?" got "Selling a horse is a big deal"). A small
+// model talks about whatever it is given. So, read off the reader's marks, in any language it reads:
+//   about something told   a person pointed at ("he", "they"), or a thing or name said before     -> what was told, and the earlier turns
+//   follows on             points at what was just said ("that", "sold it"), answers the chat's
+//                          question, or is a few words after the model's own talk                 -> the last exchange only
+//   on its own             anything else                                                          -> nothing earlier
+// A subject "it" (neuter) points at nothing here ("how's it going?"), nor does a bare time word ("today"). A draft to be written keeps what it had.
+const words = (t) => String(t ?? "").toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean);   // regex-ok: letters and digits apart, any script
+const timeWord = (r) => String(r?.deprel) === "obl:unmarked" || String(r?.deprel) === "obl:tmod";
+/** bearsOn(rows of the message, history, told) -> { history, told }: what of the earlier chat the message is about */
+export function bearsOn(rows, history = [], told = []) {
+  const content = rows.filter((r) => r.upos !== "PUNCT"), last = history.at(-1);
+  const pronoun = content.filter((r) => r.upos === "PRON" && feats(r).includes("Person=3") && !String(r.deprel).startsWith("expl"));
+  const neuterSubject = (r) => feats(r).includes("Gender=Neut") && String(r.deprel).startsWith("nsubj");
+  const before = new Set([...told, ...history.map((h) => h.you)].flatMap(words));
+  const named = content.some((r) => (r.upos === "NOUN" || r.upos === "PROPN") && !timeWord(r) && (before.has(low(r)) || before.has(String(r.form).toLowerCase())));
+  if (named || pronoun.some((r) => !feats(r).includes("Gender=Neut"))) return { history, told };
+  const demonstrative = content.some((r) => r.upos === "PRON" && feats(r).includes("PronType=Dem"));   // a bare "that"; "this evening" is now, and "that canoe" is caught by its noun
+  const answering = !!last && String(last.it).trim().endsWith("?") && rows.at(-1)?.form !== "?";
+  const follows = demonstrative || answering || pronoun.some((r) => !neuterSubject(r)) || (last?.voice === "model" && (content.length <= 3 || content.some((r) => BACK.has(low(r)) && !neuterSubject(r))));
+  return { history: follows ? history.slice(-1) : [], told: [] };
 }
 
 /** talk({ message, shape, history: [{ you, it }], told: [sentences], names, rowsOf, split, persona, onPart }) -> { ok, text, refused: [{ text, why }], model } */
 export async function talk({ message, shape, history = [], told = [], names = new Set(), rowsOf, split, persona = null, onPart = null, generate = chat, language = null }) {
   const model = modelName(); if (!model) return { ok: false, why: "no model" };
-  const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, told.length ? `What the person has told you in this chat:\n${told.slice(-8).map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social, language ? `Reply in ${language}.` : null].filter(Boolean).join("\n\n");
-  const turns = history.slice(-4).flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]);
+  const given = shape === "make" ? { history, told } : bearsOn(rowsOf(message) ?? [], history, told);   // `told` and `history` whole still say which names and figures are the person's own (below)
+  const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, given.told.length ? `What the person has told you in this chat:\n${given.told.slice(-8).map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social, language ? `Reply in ${language}.` : null].filter(Boolean).join("\n\n");
+  const turns = given.history.slice(-4).flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]);
   // the instructions go with the person's words: not every small model takes a system message of its own
   const messages = [...turns, { role: "user", content: `${system}\n\nThe person says: ${message}` }];
   let draft;
@@ -153,8 +184,6 @@ export async function talk({ message, shape, history = [], told = [], names = ne
 /** how a reply of the model's own is marked on the screen */
 export const markOf = (shape, model) => (shape === "make" ? `A draft by ${model}, the small model on this computer. Check the details before you use it.` : `${model}'s own words, not checked against any source.`);
 
-// what refers back to what was just said: "another one", "make it shorter", "do they ...", "something vegetarian"
-const BACK = new Set(["one", "it", "that", "this", "they", "them", "those", "these", "another", "more", "something", "first", "second", "other", "else"]);
 const WANTS = Object.freeze({ advice: "advice", write_something: "make", small_talk: "social" });
 // replies that stand: what was computed, read from the person, or quoted from a source
 const STANDS = new Set(["calculation", "time", "correction", "recall", "puzzle", "meta"]);
