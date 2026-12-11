@@ -73,6 +73,7 @@ export function nominate(f, base) {
 
 /** the kinds Penelope's verdicts are named under on the screen */
 export const KINDS = Object.freeze(["restates", "restates_if", "against", "implies", "unstated", "world"]);
+export const LINTED_KINDS = Object.freeze(["restates", "restates_if", "against", "implies"]);   // claims that rest on the told record; the rest is split below
 const COUNT0 = () => Object.fromEntries(KINDS.map((k) => [k, 0]));
 
 /**
@@ -110,6 +111,18 @@ export async function standingOf(H, judge) {
   await judge.prepare(H.made, H.told);
   const counts = COUNT0(), list = H.made.map((f) => { const r = judgeFrame(f, H.told, judge); counts[r.kind]++; return { f, ...r }; });
   return { counts, list };
+}
+/** the ONTOLOGY the owner asked for (2026-12-11): what one arm added, split by how far it rests on the told record.
+ *   linted      rests on what the person told (a restate, a restate-if, an against, an implies) — the meaningful content
+ *   open        shares a being with what was told but Penelope cannot tell (unstated) — kept, but not counted as content (it is the model correctly declining to commit)
+ *   spitballing about nothing the person told (world) — the model's own unchecked knowledge, tagged and dropped from the comparison */
+export async function partitionOf(H, judge) {
+  const st = await standingOf(H, judge);
+  const of = (kinds) => st.list.filter((x) => kinds.includes(x.kind)).map((x) => x.f);
+  return {
+    linted: of(LINTED_KINDS), open: of(["unstated"]), spitballing: of(["world"]),
+    counts: { linted: st.counts.restates + st.counts.restates_if + st.counts.against + st.counts.implies, open: st.counts.unstated, spitballing: st.counts.world },
+  };
 }
 
 /** a frame said in the way the screen shows it: the action and what fills each role */
