@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>The Fold · Compare</title>
+<link rel="icon" type="image/svg+xml" href="/brand/favicon/favicon.svg">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/fold.css">
+<link rel="stylesheet" href="/surface.css">
+<link rel="stylesheet" href="/compare.css">
+</head>
+<body>
+<main class="cmp">
+  <h1>Compare: arms, one conversation</h1>
+  <p class="sub">Every message goes to every arm: a model and a way of keeping context. “Record only” hands the model just what you told, as Gary's information; “growing transcript” hands it the whole conversation so far. Each reply is read into that arm's own fold as the model's words, and what is compared is the folded belief structure against the first arm: the beings each brought, the claims by meaning, the claims opposed, who each pronoun was taken to be, and where each claim stands to what you told. Words are not compared.</p>
+  <div class="cmp-bar">
+    <button id="script" class="go" type="button">Run the long conversation</button>
+    <button id="fresh" type="button">New conversation</button>
+    <a href="/belief.html">Test the belief graph</a>
+    <a href="/">Back to the chat</a>
+  </div>
+  <div id="arms" class="chips"></div>
+  <div id="warn"></div>
+  <div id="turns"></div>
+  <section class="sum" id="sum" hidden><h2>Belief structure by being, at turn <span id="curn"></span></h2><input id="cursor" type="range" min="1" max="1" value="1" aria-label="Turn to show the belief structure at"><div id="sumbody"></div></section>
+</main>
+<div class="compose"><form id="form"><textarea id="msg" rows="1" placeholder="Say something to every arm" aria-label="Message to every arm"></textarea><button id="send" type="submit">Send to every arm</button></form></div>
+<script src="/compare.js" type="module"></script>
+</body>
+</html>

@@ -4,7 +4,8 @@
 // gave, no claim about the person or their people that they did not tell. What a check refuses is dropped; if nothing is left the chat's own reply stands.
 // What kind of reply a message calls for is read off its marks; where they do not settle it the model's guess steers (a thought, never a claim).
 //   TYPED GAP: a plain general statement with no name and no number ("cats hate water") passes: it is marked as the model's talk, not checked.
-import { chat, modelName } from "./models.mjs";
+import { chat, modelName, BUDGET } from "./models.mjs";
+import { isRemote, modelIs, REMOTE } from "./remote-model.mjs";
 
 const low = (r) => String(r?.lemma ?? r?.form ?? "").toLowerCase();
 const feats = (r) => String(r?.feats ?? "").split("|");
@@ -61,7 +62,7 @@ export async function thoughtOf(message, before = "") {
   const kinds = ["recall_from_this_chat", "world_fact", "advice", "write_something", "small_talk", "about_the_assistant", "calculation"];
   try {
     const out = await chat([{ role: "user", content: `You sort a message someone sent to a chat assistant. wants: recall_from_this_chat = asks about something the person said earlier; world_fact = asks for facts about the world; advice = asks what to do or how; write_something = asks you to write or reword text; small_talk = greeting, feelings, chatting; about_the_assistant = asks about you; calculation = arithmetic, dates, units.\n\n${before ? `Said just before: ${before}\n` : ""}Message: ${message}` }],
-      { temperature: 0, maxTokens: 20, seed: 1, timeout: 20_000, format: { type: "object", properties: { wants: { type: "string", enum: kinds } }, required: ["wants"] } });
+      { temperature: 0, maxTokens: 20, seed: 1, timeout: BUDGET.nominate, format: { type: "object", properties: { wants: { type: "string", enum: kinds } }, required: ["wants"] } });
     return JSON.parse(out).wants ?? null;
   } catch { return null; }
 }
@@ -74,7 +75,7 @@ export async function asksAfterYou(message) {
   if (!modelName()) return false;
   try {
     const out = await chat([{ role: "user", content: `A person sent this message to a computer program: ${JSON.stringify(message)}\nIs the message asking the program how it is, what is new with it, or how its day or life has been?` }],
-      { temperature: 0, maxTokens: 20, seed: 1, timeout: 20_000, format: { type: "object", properties: { a: { type: "string", enum: ["yes", "no"] } }, required: ["a"] } });
+      { temperature: 0, maxTokens: 20, seed: 1, timeout: BUDGET.nominate, format: { type: "object", properties: { a: { type: "string", enum: ["yes", "no"] } }, required: ["a"] } });
     return JSON.parse(out).a === "yes";
   } catch { return false; }
 }
@@ -169,13 +170,15 @@ export function bearsOn(rows, history = [], told = []) {
 }
 
 /** talk({ message, shape, history: [{ you, it }], told: [sentences], names, rowsOf, split, persona, onPart }) -> { ok, text, refused: [{ text, why }], model } */
-export async function talk({ message, shape, history = [], told = [], names = new Set(), rowsOf, split, persona = null, onPart = null, generate = chat, language = null }) {
+export async function talk({ message, shape, history = [], told = [], names = new Set(), rowsOf, split, persona = null, onPart = null, generate = chat, language = null, found = null, window = 8 }) {
   const model = modelName(); if (!model) return { ok: false, why: "no model" };
+  if (shape === "chat") return chatTalk({ message, model, history, told, persona, onPart, generate, language, found, window });
   const given = shape === "make" ? { history, told } : bearsOn(rowsOf(message) ?? [], history, told);   // `told` and `history` whole still say which names and figures are the person's own (below)
   const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, given.told.length ? `What the person has told you in this chat:\n${given.told.slice(-8).map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social, language ? `Reply in ${language}.` : null].filter(Boolean).join("\n\n");
   const turns = given.history.slice(-4).flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]);
-  // the instructions go with the person's words: not every small model takes a system message of its own
-  const messages = [...turns, { role: "user", content: `${system}\n\nThe person says: ${message}` }];
+  // the instructions go with the person's words: not every small model takes a system message of its own. The one remote model does, and Gary's question-last rule is that the person's own message is the final turn,
+  // verbatim, never wrapped in a directive about itself, so it is handed a system message and then the person's words as they were said.
+  const messages = isRemote(model) ? [{ role: "system", content: system }, ...turns, { role: "user", content: message }] : [...turns, { role: "user", content: `${system}\n\nThe person says: ${message}` }];
   let draft;
   try { draft = await generate(messages, { temperature: shape === "make" ? 0.5 : 0.4, maxTokens: shape === "make" ? 320 : shape === "told" || shape === "social" ? 90 : 240, seed: 7 }); }
   catch (e) { return { ok: false, why: String(e?.message ?? e).slice(0, 120) }; }
@@ -191,23 +194,72 @@ export async function talk({ message, shape, history = [], told = [], names = ne
   return text ? { ok: true, text, refused, model } : { ok: false, why: "nothing it said could be shown", refused, model };
 }
 
+/** what the chat's own look at a message produced, when it produced something that stands on a source: a computation, the clock, a correction of the record, or words with a source behind them. → { text, from: [labels] } | null.
+ *  It goes to the model as INFORMATION (never as an instruction, never as the reply): the model says it. */
+export function foundOf(r) {
+  if (!r || r.handled === false || !String(r.text ?? "").trim()) return null;
+  const grounded = ["calculation", "time", "correction"].includes(r.type) || (r.cites ?? []).length > 0 || (r.evidence ?? []).length > 0;
+  if (!grounded) return null;
+  return { text: String(r.text).slice(0, 600), from: [...new Set((r.cites ?? []).map((c) => c?.label).filter(Boolean))].slice(0, 3) };
+}
+
+/** DIRECT CHAT: the model speaks to the person, in Gary's order. ONE system message that STATES what is so (who the model is, what program it is talking through, what the person has told the program), no instruction about what not to say
+ *  (information-not-prohibition); then the conversation as it was said, both ways; then the person's own message LAST and verbatim (question-last). Nothing the model says is struck by the content filter that the small local models need:
+ *  the reply is marked as the model's own words, not checked against any source, and says where the model runs. A reply that only repeats the person's words is the one thing dropped. */
+async function chatTalk({ message, model, history, told, persona, onPart, generate, language, found = null, window = 8 }) {
+  const who = isRemote(model) ? REMOTE.label : model, home = modelIs(model).remote ? "on OpenCode's computers" : "on the person's own computer";
+  const system = [
+    `You are ${who}, a language model running ${home}, talking with a person through The Fold, a chat program that keeps a record of what the person tells it.`,
+    "Reply to the person's message directly, in plain text, at the length it deserves.",
+    persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null,
+    found ? `The program looked at the message before it reached you and produced: ${found.text}${found.from.length ? ` (from ${found.from.join(", ")})` : ""}` : null,
+    told.length ? `What the person has told the program in this chat, in order, and all it holds:\n${told.slice(-40).map((t, i) => `${i + 1}. ${t}`).join("\n")}` : null,
+    language ? `Reply in ${language}.` : null,
+  ].filter(Boolean).join("\n\n");
+  const turns = (window === Infinity ? history : history.slice(-window)).flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]).filter((m) => String(m.content ?? "").trim());
+  let draft;
+  try { draft = await generate([{ role: "system", content: system }, ...turns, { role: "user", content: message }], { temperature: 0.6, maxTokens: 700, seed: 7, timeout: 90_000 }); }
+  catch (e) { return { ok: false, why: String(e?.message ?? e).slice(0, 160) }; }
+  const text = String(draft ?? "").split("\n").map((l) => l.trimEnd()).join("\n").trim();
+  if (!text || bare(text) === bare(message)) return { ok: false, why: "nothing it said could be shown", refused: [], model };
+  for (const line of text.split("\n")) if (line.trim()) onPart?.(line);
+  return { ok: true, text, refused: [], model };
+}
+
 /** how a reply of the model's own is marked on the screen */
-export const markOf = (shape, model) => (shape === "make" ? `A draft by ${model}, the small model on this computer. Check the details before you use it.` : `${model}'s own words, not checked against any source.`);
+export const markOf = (shape, model, name = null) => (shape === "make" ? `A draft by ${model}, ${modelIs(name ?? String(model).replace(/[“”]/g, "")).remote ? modelIs(name ?? String(model).replace(/[“”]/g, "")).plain : "the small model on this computer"}. Check the details before you use it.` : `${model}'s own words, not checked against any source.${modelIs(name ?? String(model).replace(/[“”]/g, "")).remote ? " Said by a model on OpenCode's computers." : ""}`);
 
 const WANTS = Object.freeze({ advice: "advice", write_something: "make", small_talk: "social" });
 // replies that stand: what was computed, read from the person, or quoted from a source
 const STANDS = new Set(["calculation", "time", "correction", "recall", "puzzle", "meta"]);
+/** the steps of a reply that say the chat asked a source or tried a door: what such a reply found, including nothing, is the chat's finding */
+export const LOOKED = new Set(["source", "own_sources", "research", "description_gap", "reference", "hunt", "life_event"]);   // own_sources: the person's own sources were asked, which is a lookup like any other (found 2026-12-09: a short question they had answered could be steered into the model's generic talk)
 
 /** route({ message, rows, reply, spokeLast, aboutTold, thought }) -> { talk: shape } | { say: "self" | "reach" } | null (null: the chat's own reply stands) */
-export async function route({ message, rows, reply, spokeLast = false, lastShape = null, aboutTold = false, thought = thoughtOf, before = "", saidBefore = [], after = asksAfterYou }) {
+export async function route({ message, rows, reply, spokeLast = false, lastShape = null, aboutTold = false, thought = thoughtOf, before = "", saidBefore = [], after = asksAfterYou, direct = false }) {
   const shape = shapeOf(rows, { act: reply?.acts?.working });
+  // A PERSONA ANSWERED ABOUT ITSELF: what its prompt says (or its typed gap, "that isn't something my instructions say") is the whole answer. The program's own description is not the persona,
+  // and a model asked to speak "as" it is no giver either. The persona's branch says so in its trace; no word of the question does (found 2026-12-10).
+  if ((reply?.trace ?? []).some((x) => x?.step === "self" && x?.persona === true)) return null;
+  // DIRECT: the person picked a model for this message, and it is the one that is asked (the owner, 2026-12-11: "i can't get it to chat with me with deep seek", then "when i select a model it doesnt seem to send to that model").
+  // Found the same day with ten ordinary messages: "hi" was answered "Hello." by the chat itself, "who are you?" with the program's own description, a Wikipedia quote answered "explain recursion", and what did reach the model came back
+  // stripped to "What draws you to them?". So EVERY message goes to the model, except a slash command (the chat's own) and a persona's own answer about itself (above). What the chat itself worked out (a sum, the clock, a lookup with its
+  // source, a correction of the record) is not thrown away: it is handed to the model as information (`foundOf`), so the model says it in its own words and is not left to guess it.
+  if (direct) return String(message ?? "").trim().startsWith("/") ? null : { talk: "chat" };
   if (reply?.type === "recall") return null;
   if (shape === "self" || shape === "reach" || shape === "help") return { say: shape };
   // asked what you yourself did ("what did I have for breakfast?"): only what you told answers it, never the model
   const past = rows.at(-1)?.form === "?" && rows.some((r) => first(r) && String(r.deprel).startsWith("nsubj")) && rows.some((r) => feats(r).includes("Tense=Past")) && !rows.some((r) => r.upos === "AUX" && MODALS.has(low(r)));
   if (past) return null;
   if (STANDS.has(reply?.type)) return null;
+  // A QUESTION WHOSE PRONOUN HAS NOBODY TO POINT TO is the chat's own finding, said plainly ("I don't know who you mean"): the model's guess does not turn it into small talk (found 2026-12-10: "what year is it?" was
+  // answered "How are you doing today?"). The reader found the gap in the question as it stands; no word does.
+  if (reply?.gap === "no_antecedent" && ["?", "？", "؟"].includes(rows.at(-1)?.form)) return null;
   if (shape === "advice" || shape === "make" || shape === "about-me") return { talk: shape };
+  // A LOOKUP THAT ANSWERED IS THE FINDING (found live 2026-12-09: "who is the ceo of anthropic?", answered from Wikipedia, still waited 2.6 s for a model to be asked whether it was asking after the program): what the
+  // chat's own process settled, with a source it asked, is not put to a model again. The process says so (a step of looked-up work and a handled reply), no word does.
+  const settled = (reply?.trace ?? []).some((x) => LOOKED.has(x?.step)) && reply?.handled !== false && reply?.type !== "clarify";
+  if (settled && reply?.type !== "read") return null;
   // a short question that names no one and nothing said before may be asking after the program, whatever it is made of; a past "it" ("how was it?") points back
   const real = rows.filter((r) => r.upos !== "PUNCT");
   if (["?", "？", "؟"].includes(rows.at(-1)?.form) && real.length <= 6 && !real.some((r) => r.upos === "PROPN") && !pointsAtTold(real, saidBefore)
@@ -223,8 +275,12 @@ export async function route({ message, rows, reply, spokeLast = false, lastShape
   // following on from the model's own talk ("another one", "do they need space?")
   if (spokeLast && !asksTold && (failed || shape === "social") && (words.length <= 3 || bearsOn(rows, [{ you: "", it: "", voice: "model" }]).history.length)) return { talk: lastShape === "make" || lastShape === "advice" ? lastShape : "social" };   // "another one" is another of the same
   if (shape === "social" && reply?.type !== "smalltalk") return { talk: "social" };
+  // MARKS FIRST (found 2026-12-09: "when is larry ellison testifying?", asked right after "India", got the model's guess "advice" and the chat's own "no live source" gap was replaced by generic talk; the same question gave
+  // "about the assistant" or "calculation" after other messages, never the right kind). A gap that came from the chat's OWN LOOKUP is its finding: the process says so (a source was asked, a door was tried), no word does.
+  // The model may steer toward talk only where nothing was looked up and the marks do not settle it.
+  const looked = (reply?.trace ?? []).some((x) => LOOKED.has(x?.step));
   // the marks do not settle it: the model's guess steers, and only toward talk (facts are never its to give)
-  if (!asksTold && (failed || (words.length <= 4 && rows.at(-1)?.form === "?" && reply?.type === "answer"))) {
+  if (!asksTold && !looked && (failed || (words.length <= 4 && rows.at(-1)?.form === "?" && reply?.type === "answer"))) {
     const w = await thought(message, before);
     if (WANTS[w]) return { talk: WANTS[w] };
   }

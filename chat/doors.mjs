@@ -12,7 +12,7 @@
 // enters the thread as a GIVEN sentence (door "given": said by the giver, not by the user) or as a candidate that janus lints.
 import { weaveOne } from "./record.mjs";
 import { kinRuleOf } from "./janus-lint.mjs";
-import { given, kept } from "./givens.mjs";
+import { given, kept, labelOf } from "./givens.mjs";
 import { officeHolder } from "./office-holder.mjs";
 import { readWhen } from "./when-ask.mjs";
 import { readScript, SANSCRIPT } from "./script-ask.mjs";
@@ -84,10 +84,12 @@ export function makeDoors({ corpus = null, know = null, janus = null, now = () =
         const r = await officeHolder(desc, { getJson, now: now(), places: a.places ?? [], context: a.context ?? [] }); if (r.ok && r.holder) host?.setQid?.([r.holder.label, ...String(r.holder.label).split(" ")], r.holder.id); return r; } },
     { name: "wiki", about: "read the opening of a Wikipedia article into the thread (as Wikipedia's words), so questions can be answered from it with its sentences", usage: "/wiki <title>", example: "Tell me about Lethal Weapon", working: (a) => `Reading Wikipedia's article on ${a}…`, fills: ["unknown_referent"], needs: "network", status: () => net(),
       async run({ args }, host) { const title = String(args ?? "").trim(); if (!title) return { ok: false, gap: "needs_argument", text: "Which article?" };
-        const j = await getJson(`https://en.wikipedia.org/w/api.php?${q({ action: "query", prop: "extracts", explaintext: "1", redirects: "1", titles: title, format: "json", origin: "*" })}`);
+        const j = await getJson(`https://en.wikipedia.org/w/api.php?${q({ action: "query", prop: "extracts", explaintext: "1", exsectionformat: "wiki", redirects: "1", titles: title, format: "json", origin: "*" })}`);
         const page = Object.values(j.query?.pages ?? {})[0], ex = page?.extract; if (!ex || page?.missing !== undefined) return { ok: false, gap: "no_article", text: `Wikipedia has no article called “${title}”.` };
         if (host?.rejected?.(page.title)) return { ok: false, gap: "rejected_by_you", text: `${page.title} is the one you said was not right.`, data: { rejected: true, label: page.title } };
-        const take = String(ex).slice(0, 40000);   // the WHOLE article, not the intro
+        // the WHOLE article, not the intro. A section heading ("== Career ==", the format asked for above) is not a sentence, and left in the text it becomes the head of the sentence under it
+        // ("Career Leo Tolstoy wrote War and Peace."): the answer to "who wrote it?" was "Career Leo Tolstoy", and the sentence no longer matched the page's own text
+        const take = String(ex).split("\n").filter((l) => !(l.trim().startsWith("=") && l.trim().endsWith("="))).join("\n").slice(0, 40000);
         return { ok: true, text: `I read the opening of Wikipedia's article “${page.title}” into the thread.`, introduce: { text: take, source: "Wikipedia" }, cites: [{ label: "Wikipedia", id: page.title, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(page.title).split(" ").join("_"))}` }] }; } },
     { name: "hunt", about: "declare what the question leaves missing, then read whole Wikipedia pages for the sentences that fill it; the answer is named only if one candidate stands alone, and every candidate is listed", usage: "/hunt <question>", example: "Who wrote War and Peace?", working: () => "Looking through Wikipedia…", fills: ["no_answer"], needs: "network and the void-hunt organ", status: () => (hunt ? net("the givers are not available in this process") : { on: false, why: "the void-hunt organ (native/organs/void-hunt.js) is not in this checkout" }),
       async run({ args }, host) { return host.hunt(args); } },
@@ -114,8 +116,11 @@ export function makeDoors({ corpus = null, know = null, janus = null, now = () =
         const own = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: qid, props: "claims", format: "json", origin: "*" })}`)).entities?.[qid]?.claims ?? {};
         const ids = [...new Set(props.flatMap((p) => claimIds(own, p)))].slice(0, 8); if (!ids.length) return { ok: false, gap: "giver_has_none", text: `Wikidata lists no ${term} for ${name}.`, cites: [{ label: "Wikidata", id: qid, url: `${WIKIDATA.page}${qid}` }] };
         const ent = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: ids.join("|"), props: "labels|claims", languages: "en|mul", format: "json", origin: "*" })}`)).entities ?? {};
-        const found = ids.map((id) => ({ id, label: ent[id]?.labels?.en?.value ?? ent[id]?.labels?.mul?.value ?? id, sex: WIKIDATA.sex[claimIds(ent[id]?.claims, WIKIDATA.sexProperty)[0]] ?? null })).filter((x) => !rule.sex || !x.sex || x.sex === rule.sex);
-        if (!found.length) return { ok: false, gap: "giver_has_none", text: `Wikidata lists no ${term} for ${name}.` };
+        const listed = ids.map((id) => ({ id, label: labelOf(ent[id]), sex: WIKIDATA.sex[claimIds(ent[id]?.claims, WIKIDATA.sexProperty)[0]] ?? null })).filter((x) => !rule.sex || !x.sex || x.sex === rule.sex);
+        const found = listed.filter((x) => x.label);   // an item with no name in the languages read is not an answer: an id is not a name
+        if (!found.length) return listed.length
+          ? { ok: false, gap: "giver_unnamed", text: `Wikidata lists a ${term} for ${name}, but gives ${listed.length === 1 ? "that item" : "those items"} no name I can read.`, cites: [{ label: "Wikidata", id: qid, url: `${WIKIDATA.page}${qid}` }] }
+          : { ok: false, gap: "giver_has_none", text: `Wikidata lists no ${term} for ${name}.` };
         const names = found.map((x) => x.label);
         return { ok: true, text: `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}.`, data: { qid, props, answers: found, term, name },
           cites: [given("Wikidata", { id: `${qid} ${props.join("/")}`, url: `${WIKIDATA.page}${qid}`, quote: `${name}: ${term}: ${names.join(", ")}` })] }; } },
@@ -130,7 +135,7 @@ export function makeDoors({ corpus = null, know = null, janus = null, now = () =
         if (!v) return { ok: false, gap: "giver_has_none", text: `Wikidata lists no ${event === "writing" ? "notable work" : `${event} ${ask === "when" ? "date" : "place"}`} for ${name}.`, cites };
         if (ask === "what") {   // the list the giver holds, said as the giver's list: "notable works" is not "everything written"
           const ids = held.map((c) => c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0, 8), ent = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: ids.join("|"), props: "labels", languages: "en|mul", format: "json", origin: "*" })}`)).entities ?? {};
-          const works = ids.map((id) => ent[id]?.labels?.en?.value ?? ent[id]?.labels?.mul?.value).filter(Boolean);
+          const works = ids.map((id) => labelOf(ent[id])).filter(Boolean);
           return works.length ? { ok: true, text: `Wikidata lists these as notable works: ${works.length > 1 ? `${works.slice(0, -1).join(", ")} and ${works.at(-1)}` : works[0]}.`, cites: [given("Wikidata", { id: `${qid} ${prop}`, url: `${WIKIDATA.page}${qid}`, quote: `${name}: notable works: ${works.join(", ")}` })] } : { ok: false, gap: "giver_has_none", text: `Wikidata names no work I can say for ${name}.`, cites }; }
         if (ask === "where") { const e = (await getJson(`${WIKIDATA.api}?${q({ action: "wbgetentities", ids: v.id, props: "labels", languages: "en|mul", format: "json", origin: "*" })}`)).entities?.[v.id]?.labels; const label = e?.en?.value ?? e?.mul?.value;
           return label ? { ok: true, text: `${label}.`, cites: [given("Wikidata", { id: `${qid} ${prop}`, url: `${WIKIDATA.page}${qid}`, quote: `${name}: place of ${event}: ${label}` })] } : { ok: false, gap: "giver_has_none", text: `Wikidata names no place I can say for ${name}.`, cites }; }

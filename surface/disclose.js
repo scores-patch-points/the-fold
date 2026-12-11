@@ -383,6 +383,23 @@ function details(inner, ctx) {
   add(inner, raw("The whole record from the engine", r));
 }
 
+/** WHAT WAS SENT TO THE MODEL, exactly (the owner, 2026-12-11: "we need to see precisely what was prompted"): every model call this reply's turn made, verbatim, in the order made. For each: which model, where it ran, what went out (for the
+ *  remote model the exact string handed to the opencode program; for a local one the messages as they were handed to it, role by role), what Gary read of it, and what came back or why it did not. Nothing is summarised. Pure: it draws what the engine sent. */
+function promptedPanel(inner, calls) {
+  calls.forEach((c, i) => {
+    const remote = c.where !== "this computer", head = `${i + 1}. To ${c.model ?? "no model"}, ${remote ? `on ${c.where}` : "on this computer"}${c.schema ? " · with a schema (a decoder's call)" : ""}${c.chars ? ` · ${c.chars.toLocaleString()} characters` : ""}`;
+    const box = el("div", "dx-call"); add(box, el("h4", "dx-callhead", head));
+    if (c.gary) add(box, el("p", "dx-note", c.gary.refused?.length ? `Gary refused it: ${c.gary.refused.join(", ")}.` : `Gary read it: ${c.gary.findings?.length ? c.gary.findings.map((f) => `${f.rule} (${f.severity})`).join(", ") : "no findings"}${c.gary.struckChars ? `; struck ${c.gary.struckChars} characters of addresses` : ""}${c.gary.gaps?.length ? `; not checked: ${c.gary.gaps.join(", ")}` : ""}.`));
+    const sent = c.sent != null ? c.sent : (c.messages ?? []).map((m) => `[${m.role}]\n${m.content}`).join("\n\n");
+    add(box, el("h5", "dx-calllabel", remote && c.sent != null ? "What was handed to the opencode program, exactly" : "What was sent, message by message, exactly"), el("pre", "dx-pre dx-prompt", sent));
+    if (c.sentCut || (c.messages ?? []).some((m) => m.cut)) add(box, el("p", "dx-note dx-warn", "Long: the text above is cut where the engine's record stops, and the rest was still sent."));
+    add(box, el("p", "dx-note", `Settings: temperature ${c.options?.temperature}, at most ${c.options?.maxTokens} tokens${c.options?.seed != null ? `, seed ${c.options.seed}` : ""}.`));
+    if (c.error) add(box, el("p", "dx-note dx-warn", `It did not answer: ${c.error}`));
+    else if (c.reply != null) add(box, el("h5", "dx-calllabel", "What came back, exactly"), el("pre", "dx-pre dx-prompt", c.reply));
+    add(inner, box);
+  });
+}
+
 /** everything under one reply: the origin line, and "How this was answered", closed until asked for */
 export function disclosure({ m, reply, question, history, thread }) {
   const ctx = { m, reply, thread, sources: sourcesOf(reply, { question, history }) };
@@ -395,5 +412,6 @@ export function disclosure({ m, reply, question, history, thread }) {
       level("dx-level", "Sources, tools and checks", "", (more) => details(more, ctx)),
       level("dx-level", "Every word of the answer, parsed", "", (more) => wordsPanel(more, ctx)));
   });
-  return [...named, how];
+  const prompted = Array.isArray(reply.prompted) && reply.prompted.length ? level("dx-level dx-prompted", "What was sent to the model", `${reply.prompted.length} call${reply.prompted.length === 1 ? "" : "s"}, exactly as sent`, (inner) => promptedPanel(inner, reply.prompted)) : null;
+  return [...named, how, ...(prompted ? [prompted] : [])];
 }
