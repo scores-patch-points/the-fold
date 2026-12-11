@@ -5,10 +5,13 @@
 //   1. offices are found by what they are called (entity search: the description, the description + " of", and, when the question names a place, the description + " of " + the place)
 //   2. each is weighed by how many language editions of Wikipedia have it (its sitelinks: the giver's own measure of how widely known it is)
 //   3. an OFFICE is an item that applies to a jurisdiction (P1001); a bare title ("king", "president") does not, and many people hold a title at once, so a title is not asked for its holder. It must carry every word asked.
-//   4. the holder is the person whose position-held statement for the office has a start no later than today (the clock the chat is given), no end, the latest start winning (Wikidata carries noise: the date is said)
+//   4. the holder is the person whose position-held statement for the office has a start no later than today (the clock the chat is given) and no end. Two statements can both qualify, and Wikidata carries noise (found 2026-12-09:
+//      a French lawyer's item claimed "President of India" from 2024, a claim on the person's side alone). So the OFFICE'S OWN record is read too (P1308, officeholder): a holder it lists outweighs one it does not, and only among equals
+//      the latest start wins. Where the office lists nobody the evidence does not discriminate and the latest start wins as before. The one set aside is said, with why. A holder the giver gives no NAME in English (or `mul`) is not said at all.
 //   5. WHICH COUNTRY (or body) is meant is REASONED, not assumed. In this order, by evidence: (a) the place the question names ("the president of France"), (b) a place named earlier in the thread that is the jurisdiction of
 //      exactly one office, (c) nothing: then no country is picked. The offices that have a holder are listed with their holders, most widely known first, and the person is asked which one they meant.
 //   officeHolder(description, { getJson, now, places, context }) -> { ok, basis, text, office?, holder?, candidates, trail, cites, introduce?, data } | { ok: false, gap, text }
+import { NAME_LANGUAGES } from "./givens.mjs";
 const API = "https://www.wikidata.org/w/api.php", SPARQL = "https://query.wikidata.org/sparql", PAGE = "https://www.wikidata.org/wiki/";
 export const DIALS = Object.freeze({
   weighed: { value: 20, why: "offices whose holders are asked of the query service: the most widely known ones (by sitelinks); the service is slow and rate-limited, and an office outside the first twenty is not one a person means by its bare name" },
@@ -20,6 +23,8 @@ const q = (o) => new URLSearchParams(o).toString();
 const idOf = (uri) => String(uri ?? "").split("/").pop();
 const MONTH = (d) => new Intl.DateTimeFormat("en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
 const wordsOf = (label) => new Set(String(label ?? "").toLowerCase().split(" ").map((w) => [...w].filter((c) => c.toLowerCase() !== c.toUpperCase() || (c >= "0" && c <= "9")).join("")).filter(Boolean));
+/** a holder the office's own record lists outweighs one it does not; among equals (both listed, both not, or no list given) the latest start */
+const outweighs = (a, b) => (a.listedByOffice === true) !== (b.listedByOffice === true) ? a.listedByOffice === true : a.start > b.start;
 const norm = (s) => [...String(s ?? "").toLowerCase().split(" ").filter(Boolean)].join(" ");
 
 export async function officeHolder(description, { getJson, now = new Date(), places = [], context = [] } = {}) {
@@ -42,19 +47,21 @@ export async function officeHolder(description, { getJson, now = new Date(), pla
   const asked = async (need) => {
     const fit = ids.filter((id) => need.every((w) => wordsOf(found.get(id).label).has(w))); if (!fit.length) return null;
     const weighed = [...fit].sort((a, b) => (links.get(b) ?? 0) - (links.get(a) ?? 0) || a.localeCompare(b)).slice(0, DIALS.weighed.value);
-    const sparql = `SELECT ?office ?person ?personLabel ?start ?jurisdictionLabel WHERE { VALUES ?office { ${weighed.map((i) => `wd:${i}`).join(" ")} } ?office wdt:P1001 ?jurisdiction . ?person p:P39 ?st . ?st ps:P39 ?office ; pq:P580 ?start . FILTER NOT EXISTS { ?st pq:P582 ?end } SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } }`;
+    const sparql = `SELECT ?office ?person ?personLabel ?start ?named ?jurisdictionLabel WHERE { VALUES ?office { ${weighed.map((i) => `wd:${i}`).join(" ")} } ?office wdt:P1001 ?jurisdiction . ?person p:P39 ?st . ?st ps:P39 ?office ; pq:P580 ?start . FILTER NOT EXISTS { ?st pq:P582 ?end } BIND(EXISTS { ?office wdt:P1308 ?person } AS ?named) SERVICE wikibase:label { bd:serviceParam wikibase:language "${NAME_LANGUAGES.join(",")}". } }`;
     const rj = await getJson(`${SPARQL}?${q({ query: sparql, format: "json" })}`, DIALS.waitMs.value), held = new Map(), listed = [], where = new Map();   // office -> the holder with the latest start no later than today; where: office -> its jurisdictions
     for (const b of rj?.results?.bindings ?? []) {
-      const office = idOf(b.office?.value), start = String(b.start?.value ?? "").slice(0, 10), person = { id: idOf(b.person?.value), label: b.personLabel?.value ?? idOf(b.person?.value), start }; if (!office || !start) continue;
+      const office = idOf(b.office?.value), start = String(b.start?.value ?? "").slice(0, 10), pid = idOf(b.person?.value), person = { id: pid, label: b.personLabel?.value && b.personLabel.value !== pid ? b.personLabel.value : null, start, listedByOffice: b.named === undefined ? null : String(b.named.value) === "true" }; if (!office || !start) continue;
       if (b.jurisdictionLabel?.value) { if (!where.has(office)) where.set(office, new Set()); where.get(office).add(b.jurisdictionLabel.value); }
       listed.push({ office, ...person }); if (start > today) continue;
-      const have = held.get(office); if (!have || start > have.start) held.set(office, person);
+      const have = held.get(office); if (!have || outweighs(person, have)) held.set(office, person);
     }
     return held.size ? { held, listed, where, fit: fit.length, weighed: weighed.length, need } : null;
   };
   const need = [...wordsOf(desc)], hit = (await asked(need)) ?? (need.length > 1 ? await asked([...wordsOf(head)]) : null);
-  const holders = hit?.held ?? new Map(), ranked = [...holders.keys()].sort((a, b) => (links.get(b) ?? 0) - (links.get(a) ?? 0) || a.localeCompare(b));
+  const holders = hit?.held ?? new Map(), unnamed = new Map([...holders].filter(([, p]) => !p.label)); for (const id of unnamed.keys()) holders.delete(id);
+  const ranked = [...holders.keys()].sort((a, b) => (links.get(b) ?? 0) - (links.get(a) ?? 0) || a.localeCompare(b));
   const ed = (id) => `${links.get(id) ?? 0} language editions`;
+  if (!ranked.length && unnamed.size) { const [oid, p] = [...unnamed][0]; return { ok: false, gap: "holder_unnamed", text: `Wikidata lists a current holder of the ${found.get(oid)?.label ?? desc}, but gives that item no name I can read.`, cites: [{ label: "Wikidata", id: p.id, url: `${PAGE}${p.id}` }], trail: [{ rung: "holds it", where: `${found.get(oid)?.label ?? desc}: an item with no name in ${NAME_LANGUAGES.join(" or ")}`, verdict: "an id is not a name: it is not said as the answer" }] }; }
   if (!ranked.length) return { ok: false, gap: "no_current_holder", text: named.length ? `I found no office called “${desc}” of ${named.join(" or ")} with a holder who has a start date and no end.` : `Wikidata lists offices called “${desc}”, but none with a holder who has a start date and no end.` };
   const placeOf = (id) => [...(hit.where.get(id) ?? [])];
   const cand = (id) => ({ id, label: found.get(id).label, holder: holders.get(id), jurisdictions: placeOf(id), sitelinks: links.get(id) ?? 0 });
@@ -77,7 +84,7 @@ export async function officeHolder(description, { getJson, now = new Date(), pla
     const top = pool[0], office = found.get(top), holder = holders.get(top), where = basis === "thread" ? placeOf(top).find((p) => ctx.has(norm(p))) : placeOf(top)[0], line = `${holder.label} has been the ${office.label} since ${when(top)}.`;
     const noisy = noise(top);
     return { ok: true, basis, text: basis === "thread" ? `${line} I took ${where} because you mentioned it.` : line, office: { id: top, label: office.label, sitelinks: links.get(top) }, holder: { id: holder.id, label: holder.label }, since: holder.start, candidates: pool.map(cand),
-      trail: [...trail, ...(noisy.length ? [{ rung: "set aside", where: `also listed as holding ${office.label} with no end date: ${noisy.map((x) => `${x.label} (${x.start > today ? "starts after today" : `started ${x.start}`})`).join(", ")}`, verdict: `the giver carries noise: only the latest start no later than today (${today}) is taken, and the date is said` }] : []),
+      trail: [...trail, ...(noisy.length ? [{ rung: "set aside", where: `also listed as holding ${office.label} with no end date: ${noisy.map((x) => `${x.label ?? "an item with no name I can read"} (${x.start > today ? "starts after today" : `started ${x.start}`}${x.listedByOffice === false ? ", and the office's own record does not list them" : ""})`).join(", ")}`, verdict: holder.listedByOffice === true && noisy.some((x) => x.listedByOffice === false) ? `the giver carries noise: the office's own record lists ${holder.label}, and a claim on the person's side alone is set aside; among holders the office lists the latest start no later than today (${today}) is taken, and the date is said` : `the giver carries noise: only the latest start no later than today (${today}) is taken, and the date is said` }] : []),
         { rung: "chose", where: office.label, verdict: basis === "question" ? "the office of the place the question names" + (pool.length > 1 ? `; the most widely known of ${pool.length} that fit (${ed(top)})` : "") : basis === "only" ? "the only office that fits: nothing was chosen among alternatives" : `the office of ${where}, which you mentioned (${ed(top)})` }],
       introduce: { text: `${holder.label} is the ${office.label}.`, source: "Wikidata" }, cites: [{ label: "Wikidata", id: holder.id, url: `${PAGE}${holder.id}` }], data: { office: top, holder: holder.id, basis, candidates: ranked.length, today } };
   }

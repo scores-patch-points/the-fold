@@ -77,7 +77,11 @@ export function factQuestion(rows) {
 const GREGORIAN = "Q1985727";
 const isGregorian = (c) => String(c.mainsnak?.datavalue?.value?.calendarmodel ?? GREGORIAN).endsWith(GREGORIAN);
 export const kept = (claims, p) => { let all = (claims?.[p] ?? []).filter((c) => c.rank !== "deprecated" && c.mainsnak?.datavalue); if (all.some((c) => c.mainsnak.datavalue.type === "time" && isGregorian(c))) all = all.filter(isGregorian); const pref = all.filter((c) => c.rank === "preferred"); return pref.length ? pref : all; };
-const labelOf = (e) => e?.labels?.en?.value ?? e?.labels?.mul?.value ?? null;
+/** the languages a Wikidata name is read in, in order: English, then `mul` (the label an item carries when its name is the same in every language). ONE declaration: the reader below, the relation door and the
+ *  office-holder door's query service all read it (found 2026-12-09: that door asked for "en" alone, so an item named only in `mul` came back as its own id: "President of India is Q131302672"). */
+export const NAME_LANGUAGES = Object.freeze(["en", "mul"]);
+/** the name an entity carries, or null: an id is not a name, and a caller that has none says so rather than say the id */
+export const labelOf = (e) => { for (const l of NAME_LANGUAGES) { const v = e?.labels?.[l]?.value; if (v) return v; } return null; };
 const timeParts = (v) => { const t = String(v?.time ?? ""), [y, m, d] = t.slice(1, t.indexOf("T")).split("-").map(Number); return { y: t.startsWith("-") ? -y : y, m, d, precision: v?.precision ?? 11, julian: !!v?.calendarmodel && !String(v.calendarmodel).endsWith(GREGORIAN) && y > 1582 }; };
 export const sayDate = ({ y, m, d, precision, julian }) => { const year = y < 0 ? `${-y} BCE` : `${y}`; const month = m ? new Date(Date.UTC(2000, m - 1, 1)).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" }) : ""; return `${precision >= 11 ? `${d} ${month} ${year}` : precision === 10 ? `${month} ${year}` : year}${julian ? " (Julian calendar)" : ""}`; };
 const yearsBetween = (a, b) => b.y - a.y - (a.precision >= 10 && b.precision >= 10 && (b.m < a.m || (b.m === a.m && a.precision >= 11 && b.precision >= 11 && b.d < a.d)) ? 1 : 0);
