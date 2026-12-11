@@ -61,6 +61,8 @@ import { makeIdeation } from "./ideation.mjs";
 import { weaveOne as weaveEntry, readKinds } from "./record.mjs";
 import { logDir } from "./log-dir.mjs";
 import { kinRuleOf, lintKinClaim, kinAtom } from "./janus-lint.mjs";
+import { atomTable, kinFactsFrom } from "./kin-facts.mjs";
+import { reconcile } from "./reconcile.mjs";
 import { makeDoors, fetchJson } from "./doors.mjs";
 import { askOrgans, organReply, releasedOf } from "./organs.mjs";
 import { beliefGraph } from "./surprise.mjs";
@@ -283,7 +285,8 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   // candidates are still written but nothing is judged, and the reply says nothing was linted.
   const ideation = log ? makeIdeation({ threadId: id, h: log, janus }) : null;
   const givenAt = new Map();            // order of a sentence of the thread -> the giver that supplied it (not the user): "Wikidata"
-  const kinFacts = () => [];            // kin facts the thread holds, as janus facts: NOT EXTRACTED YET (pin: janus scripts/kinship/bind-kin.mjs reads them from text)
+  const kinAtoms = atomTable(janus?.lexicon ?? null);
+  const kinFacts = () => kinFactsFrom({ sentences: parse.map((p) => ({ order: p.order, offset: p.offset, text: p.text, rows: p.rows, told: !givenAt.has(p.order) })), atoms: kinAtoms, id, refName: (form) => (cast?.referents ?? []).find((b) => (b.forms ?? []).some(([f]) => String(f).toLowerCase() === String(form).toLowerCase()))?.ref ?? null });
   // DOORS (doors.mjs): the declared ways out of the thread. Not knowing is the signal to use one: a gap with a shape that a door fills is
   // researched by the chat itself, and `pending` is the open gap "go research it" means.
   const qids = new Map();               // lower-cased name -> Wikidata id, set when a door found the person
@@ -406,12 +409,23 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
   // A LATER SENTENCE THAT GOES AGAINST AN EARLIER ONE IS NEVER TAKEN SILENTLY (engine.revisions: the same action, affirmed once and denied once; the owner,
   // 2026-12-08: "Yes, wire it"). The later one is gone by, as before; the earlier one is said beside it, when the later is told and whenever an answer rests on it.
   const wasSaid = (rests) => (engine.S.ready ? engine.revisions({ skip: withdrawn }).filter((x) => !givenAt.has(x.order) && !givenAt.has(x.by) && (rests.has(x.by) || rests.has(parse[x.by]?.text))).map((x) => ({ order: x.order, text: parse[x.order]?.text })).filter((x) => x.text).at(-1) ?? null : null);
+  // FOR-WHOM RECONCILE (reconcile.mjs): "a later sentence goes against an earlier one" is not pasted over — it is WORKED IN with a reconcile
+  // verdict (absorbed / whom_change / added / rejected), folded into the trace so a correction is auditable. built from the folded frames.
+  let oppositeTies = null; Promise.resolve(wordTies()).then((f) => (oppositeTies = f)).catch(() => {});
+  const oppositeOf = (a, b) => { if (!oppositeTies || !a || !b || a === b) return false; for (const pos of ["verb", "adj"]) { try { if (oppositeTies([[pos, a, b]])[`${pos}|${a}|${b}`]?.r === "opposite") return true; } catch { /* no WordNet */ } } return false; };
+  const reconcileStep = (oldOrder, laterFrom) => {
+    const factOf = (order) => { const f = (engine?.S?.frames ?? []).filter((x) => x.order === order).at(-1) ?? {}; const p = parse.find((x) => x.order === order); const roles = (f.roles ?? []).slice(0, 2).map((r) => r.head ?? r.form ?? "?");
+      return { rel: f.kriya ?? "say", a: roles[0] ?? "", b: roles[1] ?? "", neg: !!(f.neg), giver: "presented", witness: p ? `${id}#${p.offset}-${p.offset + Math.max(1, String(p.text ?? "").length)}` : `told#${order}-${order + 1}` }; };
+    const laterOrder = parse.slice(laterFrom).map((p) => p.order).sort((a, b) => a - b).at(-1) ?? oldOrder;
+    const rb = reconcile({ held: [factOf(oldOrder)], correction: factOf(laterOrder), opposite: oppositeOf });
+    return { step: "reconcile", state: rb.state, ...(rb.superseded ? { superseded: [oldOrder] } : {}), ...(rb.why ? { why: rb.why } : {}) };
+  };
   const withEarlier = (shown, from, asked) => {
     if (!shown) return shown;
     const rests = new Set(asked ? (shown.evidence ?? []).flatMap((e) => [e.order, e.text]).filter((x) => x !== null && x !== undefined) : Array.from({ length: parse.length - from }, (_, i) => from + i));
     const old = rests.size ? wasSaid(rests) : null;
     if (!old || String(shown.text).includes(old.text)) return shown;
-    const evidence = [...(asked ? shown.evidence ?? [] : []), { order: old.order, text: old.text }], trace = [...(shown.trace ?? []), { step: "said_earlier", order: old.order }];
+    const evidence = [...(asked ? shown.evidence ?? [] : []), { order: old.order, text: old.text }], trace = [...(shown.trace ?? []), { step: "said_earlier", order: old.order }, reconcileStep(old.order, from)];
     return asked ? { ...shown, text: `${shown.text} Earlier you told me: ${quote(old.text)} I'm going by what you said later.`, evidence, trace }
       : { ...shown, type: "read", handled: true, gap: null, voice: null, mark: null, text: `Noted. Earlier you told me: ${quote(old.text)} I'll go by what you've just said.`, evidence, cites: [{ label: "what you told me" }], trace };
   };

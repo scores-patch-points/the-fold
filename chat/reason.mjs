@@ -7,6 +7,7 @@
 // Every answer is "going by what you told me". Where the told sentences do not settle it, null: the other routes answer.
 // It reads English rows; another language comes through pivot.mjs, and `name` and `rests` carry what to quote back.
 import { clausesFor } from "./slot.mjs";
+import { deriveKinRule } from "./kin-rule.mjs";
 
 const low = (w) => String(w ?? "").toLowerCase();
 const feats = (r) => String(r?.feats ?? "").split("|");
@@ -126,8 +127,8 @@ function nameSaid(rows, told) {
 
 // ---- FAMILY, by janus's own rules
 /** kin facts the told sentences state, in janus's shape: "X is Y's mother", "Y has a daughter named X", "Y's son X" */
-export function kinFactsFrom(told, rules) {
-  const facts = [], term = (r) => (r && r.upos === "NOUN" && (rules.atoms[wordOf(r)] || rules.composites[wordOf(r)]) ? wordOf(r) : null);
+export function kinFactsFrom(told, rules, rowsOf) {
+  const facts = [], derived = new Map(), term = (r) => (r && r.upos === "NOUN" && (rules.atoms[wordOf(r)] || rules.composites[wordOf(r)]) ? wordOf(r) : null);
   for (const p of told) for (const n of p.rows) {
     const t = term(n); if (!t) continue;
     const kids = p.rows.filter((r) => r.head === n.id), verb = p.rows.find((r) => r.id === n.head);
@@ -139,19 +140,22 @@ export function kinFactsFrom(told, rules) {
     const who = subject ?? given; if (!who || !owner || who === owner) continue;
     const base = { giver: "you", witness: `told#${p.order}-${p.order + 1}` }, atom = rules.atoms[t];
     if (atom) {
-      if (atom.rel === "sibling_of" || atom.rel === "spouse_of") facts.push({ ...base, rel: atom.rel, a: who, b: owner });
-      else if (atom.rel === "parent_of") facts.push(atom.end === "a" ? { ...base, rel: "parent_of", a: who, b: owner } : { ...base, rel: "parent_of", a: owner, b: who });
-      if (atom.sex) facts.push({ ...base, rel: "sex", a: who, value: atom.sex });
+      // THE RELATION EMERGES from the entry's own gloss (kin-rule.mjs), for its giver and language; the baked rel/end/sex is the fallback cache.
+      const d = rowsOf && !derived.has(t) ? (derived.set(t, deriveKinRule(t, atom.witness ?? t, { rowsOf })), derived.get(t)) : derived.get(t);
+      const rel = d?.rel ?? atom.rel, end = d?.end ?? atom.end, sex = d?.sex ?? atom.sex;
+      if (rel === "sibling_of" || rel === "spouse_of") facts.push({ ...base, rel, a: who, b: owner });
+      else if (rel === "parent_of") facts.push(end === "a" ? { ...base, rel: "parent_of", a: who, b: owner } : { ...base, rel: "parent_of", a: owner, b: who });
+      if (sex) facts.push({ ...base, rel: "sex", a: who, value: sex });
     }
     facts.push({ ...base, rel: "term", term: t, a: who, b: owner });
   }
   return facts;
 }
-function family(rows, told, janus) {
+function family(rows, told, janus, rowsOf) {
   if (!janus?.on || !janus.rules || !rows.some((r) => ["who", "whom"].includes(wordOf(r)))) return null;
   const noun = rows.find((r) => r.upos === "NOUN" && (janus.rules.composites[wordOf(r)] || janus.rules.atoms[wordOf(r)])); if (!noun) return null;
   const of = rows.find((r) => r.head === noun.id && r.deprel === "nmod:poss" && r.upos === "PROPN")?.form; if (!of) return null;
-  const facts = kinFactsFrom(told, janus.rules); if (!facts.length) return null;
+  const facts = kinFactsFrom(told, janus.rules, rowsOf); if (!facts.length) return null;
   const out = janus.kinship.deriveKin({ term: wordOf(noun), of }, { base: janus.kinship.factBase(facts), rules: janus.rules });
   if (out.state !== "answered" || out.items.length !== 1) return null;
   const orders = [...new Set(out.items[0].derivations[0].steps.filter((s) => s.kind === "fact").map((s) => Number(String(s.witness).split("#")[1]?.split("-")[0])))].sort((a, b) => a - b);
@@ -165,7 +169,7 @@ export async function reasonReply(message, { told, cast, rowsOf, janus = null, t
   const rows = rowsOf(text) ?? []; if (!rows.length) return null;
   const cache = new Map();
   const opposite = (pos, a, b) => { if (!ties) return false; const k = `${pos}|${a}|${b}`; if (!cache.has(k)) { try { cache.set(k, ties([[pos, a, b]])[k]?.r === "opposite"); } catch { cache.set(k, false); } } return cache.get(k); };
-  const quick = compare(rows, told, opposite) ?? nameSaid(rows, told) ?? family(rows, told, janus);
+  const quick = compare(rows, told, opposite) ?? nameSaid(rows, told) ?? family(rows, told, janus, rowsOf);
   if (quick) return { ...quick, question: text };
   const claims = await clausesFor(told, cast, { thread: told });
   // which of these verbs are, by WordNet, one of the listed ones: asked in one go
