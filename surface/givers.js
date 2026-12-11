@@ -143,6 +143,33 @@ export function originOf(reply, sources) {
   return say("none", "No source", "No source came with this reply.");
 }
 
+/** THE ONE LABEL OF A REPLY: what kind of thing it is, in a word, so it is never a guess whose words these are. Pure: it reads only the fields the engine sends (kind, handled, voice, own, from, cites, calc, layers, gap)
+ *  and the sources already worked out from them. → { kind, tag, detail } or null.
+ *    Computed             a program worked it out (the clock, a sum): no model, no source text
+ *    Quoted               a sentence of a source, as the source has it (Wikipedia, Wikidata, a page): named
+ *    Your notes           a record or file of the person's own (a model may have worded it: said so)
+ *    You told me          what the person said, played back or noted
+ *    Model's own words    the small model talking; nothing behind it is checked
+ *    I don't know         the chat could not answer, and says why
+ *    The chat's own words the chat's own fixed words (a greeting, its help, a question back): no model, no source */
+export function labelOf(reply, sources = []) {
+  if (!reply || reply.error) return null;
+  const of = (k) => sources.filter((s) => s.kind === k), looked = of("looked"), told = of("told"), computed = of("computed");
+  const named = (xs) => xs[0]?.name ?? null, from = reply.from ?? named(looked);
+  if (reply.calc || reply.kind === "calculation" || reply.kind === "time") return { kind: "computed", tag: "Computed", detail: named(computed) ?? reply.calc?.by ?? "by a program, not a model" };
+  if (reply.kind === "read") return { kind: "told", tag: "You told me", detail: "noted, not checked" };
+  if (reply.gap === "model_did_not_answer") return { kind: "gap", tag: "The model did not answer", detail: reply.model ?? null };   // the model the person picked failed; nothing else spoke in its place
+  if (reply.handled === false && told.length) return { kind: "told", tag: "You told me", detail: "played back; it does not answer the question directly" };   // the words are yours, not an answer
+  if (reply.handled === false) return { kind: "gap", tag: "I don't know", detail: reply.gap ? gapWords(reply.gap) : null };
+  if (reply.voice === "model") return reply.own && reply.layers?.prosified ? { kind: "own", tag: "Your notes", detail: `${from ?? "your source"}, worded by ${reply.model ?? "the model"} and checked against the record` } : { kind: "model", tag: "Model's own words", detail: "not checked against any source" };
+  if (reply.own) return { kind: "own", tag: "Your notes", detail: from };
+  if (looked.length && told.length) return { kind: "looked", tag: "Quoted + you told me", detail: named(looked) };
+  if (looked.length) return { kind: "looked", tag: "Quoted", detail: from };
+  if (told.length) return { kind: "told", tag: "You told me", detail: "played back" };
+  if (["self", "help", "social", "smalltalk", "request", "door", "clarify", "meta", "fragment", "correction", "language"].includes(reply.kind)) return { kind: "chat", tag: "The chat's own words", detail: "no model, no source" };
+  return { kind: "none", tag: "No source", detail: null };
+}
+
 const GAPS = {
   no_answer: "nothing I found answers it", relation_not_attested: "the sources mention the names, but no sentence says how they are related",
   several_fill_the_void: "more than one answer fits and nothing settles which", nothing_fills_the_void: "nothing I read fills it in",

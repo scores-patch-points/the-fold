@@ -44,7 +44,10 @@ export function makeIdeation({ threadId, h, janus }) {
   /** the standing of the candidates in `ids`, projected by janus's spiral from what the LOG holds (every writer's entries) */
   function view(ids = null) {
     if (!canJudge) return { on: false, why: janus?.why ?? "janus is not mounted", claims: [], refused: [], openings: [] };
-    const rows = (janus.door.ask(["candidate", "assessment"]) ?? readKinds(h, ["candidate", "assessment"])).filter((e) => e.body?.thread === threadId && e.body?.event);
+    // janus's door FIRST, as it was: it reads what janus has just written at once. A cached tail read of the log in its place saw those entries late and only sometimes (found 2026-12-10: ideation.test.mjs failed 7 to 8
+    // tests instead of its 2 known ones, a different set on each run), so it is not used here; the cost is janus's own fold of the log (about a second, on the first turn).
+    const all = janus.door.ask(["candidate", "assessment"]) ?? readKinds(h, ["candidate", "assessment"]);
+    const rows = all.filter((e) => e.body?.thread === threadId && e.body?.event);
     let log = []; const writerOf = new Map(), assessedBy = new Map();
     for (const e of orderOf(rows)) {
       log = janus.spiral.appendReasoning(log, e.body.event);

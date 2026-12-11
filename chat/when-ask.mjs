@@ -16,7 +16,7 @@ const monthDates = Array.from({ length: 12 }, (_, m) => new Date(Date.UTC(2001, 
 const MONTHS = new Map([...named({ month: "long" }, monthDates).map((n, i) => [n, i]), ...named({ month: "short" }, monthDates).map((n, i) => [n, i])]);
 const WEEKDAYS = new Map(named({ weekday: "long" }, Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2023, 0, 1 + i)))).map((n, i) => [n, i]));   // 1 January 2023 was a Sunday
 const UNITS = new Set(["day", "week", "month", "year", "hour", "minute"]);
-const ASKED = ["date", "day", "time"];
+const ASKED = ["date", "day", "time", "year", "month"];   // what the clock can say: the year and the month are the date's own parts ("what year is it?" went unread, 2026-12-10, and the model answered it with a greeting)
 const CONTENT = new Set(["NOUN", "PROPN", "NUM", "VERB", "ADJ"]);
 // the words that frame a date question without saying what it is about
 const FRAME = new Set(["day", "date", "time", "week", "today", "now", "moment", "current", "local", "exact", "right", "be", "have", "know", "tell", "get", "do", "fall", "many", "long", "much"]);
@@ -37,6 +37,7 @@ function numberOf(r) {
 const utc = (y, m, d) => { const x = new Date(Date.UTC(2000, m, d)); x.setUTCFullYear(y, m, d); return x; };
 const say = (d) => new Intl.DateTimeFormat("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(d);
 const sayShort = (d) => new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(d);
+const monthOf = (d) => new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(d);
 const weekdayOf = (d) => new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(d);
 const clockOf = (d, zone) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", ...(zone ? { timeZone: zone } : {}) }).format(d);
 const plural = (n, unit) => `${n.toLocaleString("en-US")} ${unit}${n === 1 ? "" : "s"}`;
@@ -79,6 +80,16 @@ export function dateIn(rows, now = new Date()) {
   const m = mentionIn(ws);
   if (!m || m.weekday !== undefined) return null;
   return resolve({ ...m, y: m.y ?? today.getUTCFullYear() }, today, false).date ?? null;
+}
+
+/**
+ * dateStated(rows) → the calendar day the rows STATE IN FULL (a year said: "March 5, 2027", "2027-03-05"), as a Date at UTC midnight, or null. A day with no year is not a stated
+ * date here ("March 5" is this year's only because dateIn fills it in), and neither is a weekday or "tomorrow": a sentence read as a SOURCE must carry its own date (route.mjs).
+ */
+export function dateStated(rows) {
+  const m = mentionIn((Array.isArray(rows) ? rows : []).filter((r) => !punct(r)));
+  if (!m || m.weekday !== undefined || m.y === null) return null;
+  return resolve(m, utc(m.y, m.m, m.d), false).date ?? null;
 }
 
 /** the date a mention names, from today → { date } or { gap, text } */
@@ -177,14 +188,14 @@ export function readWhen(rows, { now = new Date() } = {}) {
     const to = shift(now, today, off);
     if (!Number.isFinite(to.date.getTime())) return { ok: false, kind: "offset", gap: "no_such_date", text: "That is further than the calendar goes." };
     if (to.at && wanted === "time") return reply("offset", `${clockOf(to.at)}, ${say(to.date)}.`, clock);
-    const text = wanted === "day" && ws.some((r) => low(r) === "week" && !off.ids.includes(r.id)) ? weekdayOf(to.date) : say(to.date);
+    const text = wanted === "year" ? String(to.date.getUTCFullYear()) : wanted === "month" ? monthOf(to.date) : wanted === "day" && ws.some((r) => low(r) === "week" && !off.ids.includes(r.id)) ? weekdayOf(to.date) : say(to.date);
     return reply("offset", `${text}.${to.clamped ? " (That month is shorter, so this is its last day.)" : ""}`, clock);
   }
 
   // A NAMED DATE: "what day of the week was July 20, 1969", "what date is next Friday"
   const mention = mentionIn(ws);
   if (mention) {
-    if (!asked || asked === "time" || !onlyAbout(ws, mention.ids)) return null;
+    if (!asked || asked === "time" || asked === "year" || asked === "month" || !onlyAbout(ws, mention.ids)) return null;
     const got = resolve(mention.weekday === undefined ? { ...mention, y: mention.y ?? today.getUTCFullYear() } : mention, today, past);
     if (got.gap) return { ok: false, kind: "named", ...got };
     const verb = got.date < today ? "was" : got.date > today ? "will be" : "is";
@@ -197,6 +208,7 @@ export function readWhen(rows, { now = new Date() } = {}) {
 
   // ELSEWHERE: "what time is it in Tokyo"
   const inAt = ws.findIndex((r) => form(r) === "in");
+  if (inAt >= 0 && (asked === "year" || asked === "month")) return null;   // the year "in Tokyo" is not read here
   if (inAt >= 0) {
     const after = []; for (const r of ws.slice(inAt + 1)) { if (FRAME.has(low(r))) break; after.push(r); }
     CITIES ??= zoneCities();
@@ -213,6 +225,8 @@ export function readWhen(rows, { now = new Date() } = {}) {
 
   // NOW, HERE: nothing in the question but the question
   if (!has("it", "today", "now", "the") || !onlyAbout(ws, [])) return null;
-  const text = asked === "day" ? `Today is ${now.toLocaleDateString("en-US", { weekday: "long" })}.` : asked === "time" ? `It is ${clockOf(now)}.` : `The date is ${now.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}.`;
+  // "what day of the year is it?" asks for a number this does not work out: a year or a month beside another thing asked is left alone
+  const part = ["year", "month"].find((u) => has(u)); if (part && asked !== part) return null;
+  const text = asked === "year" ? `It is ${now.getFullYear()}.` : asked === "month" ? `It is ${monthOf(today)}.` : asked === "day" ? `Today is ${now.toLocaleDateString("en-US", { weekday: "long" })}.` : asked === "time" ? `It is ${clockOf(now)}.` : `The date is ${now.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}.`;
   return { ...reply("now", text, clock), asked };
 }
