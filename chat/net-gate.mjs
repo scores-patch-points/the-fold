@@ -12,8 +12,17 @@ export const SOURCES = Object.freeze([
   { id: "encyclopedia", label: "Encyclopedia.com", sends: "the name of what your question is about", hosts: ["www.encyclopedia.com"] },
   { id: "medlineplus", label: "MedlinePlus (US National Library of Medicine)", sends: "the topic of a health question", hosts: ["wsearch.nlm.nih.gov"] },
   { id: "sep", label: "Stanford Encyclopedia of Philosophy", sends: "the topic of a philosophy question", hosts: ["plato.stanford.edu"] },
+  // the web, through the search sidecar (web.mjs). The sidecar is a python program on this computer, so this door's fetch wrapper cannot see what it sends: web.mjs asks the door before every call (privacy.mjs `web`),
+  // and `hosts` is empty because no request of THIS process goes to these engines.
+  { id: "web", label: "The web (DuckDuckGo, Bing, Brave, Yahoo and the pages they find)", sends: "the words of your question, and the address of each page read", hosts: [] },
+  // a MODEL on someone else's computer (opencode.mjs). Unlike the sources above, which are asked a short phrase, this one is handed the whole prompt: your message, the sentences you told me that the reply rests on, a source's quoted text, the persona's prompt.
+  // The call is made by the opencode program, outside this process's fetch wrapper, so opencode.mjs asks the door before every call (privacy.mjs `web`), as the search sidecar does.
+  { id: "opencode", label: "OpenCode (DeepSeek V4.1 Flash, a model on OpenCode's computers)", sends: "everything a reply is built from: your message, what you told me that it rests on, the text of a source it quotes", hosts: [], optIn: true },
 ]);
-export const DEFAULTS = Object.freeze({ mode: "internet", off: [] });
+export const DEFAULTS = Object.freeze({ mode: "internet", off: [], on: [] });
+/** a source that leaves the computer with the whole of a conversation's material is OFF until the person turns it ON (the others are on until turned off) */
+export const OPT_IN = Object.freeze(SOURCES.filter((s) => s.optIn).map((s) => s.id));
+export const isOn = (setting, id) => (OPT_IN.includes(id) ? (setting?.on ?? []).includes(id) : !(setting?.off ?? []).includes(id));
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
 export const sourceOf = (host) => SOURCES.find((s) => s.hosts.some((h) => (h.startsWith(".") ? host.endsWith(h) : host === h))) ?? null;
@@ -23,7 +32,7 @@ export function decide(setting, url) {
   const s = sourceOf(u.hostname);
   if (setting?.mode !== "internet") return { ok: false, source: s?.id ?? null, why: "local only: nothing is sent off this computer" };
   if (!s) return { ok: false, source: null, why: `${u.hostname} is not a declared source` };
-  if ((setting.off ?? []).includes(s.id)) return { ok: false, source: s.id, why: `${s.label} is switched off in privacy settings` };
+  if (!isOn(setting, s.id)) return { ok: false, source: s.id, why: `${s.label} is switched off in privacy settings` };
   return { ok: true, source: s.id, why: null };
 }
 

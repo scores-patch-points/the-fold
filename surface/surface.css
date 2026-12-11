@@ -126,6 +126,8 @@ button.dx-w:hover { background: var(--side2); }
 .persona-for { padding: 2px 6px; border: 1px solid transparent; }
 .persona-for:hover { border-color: var(--line2); }
 .persona-for.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+/* a model picked to receive the message straight; and, when it is on another computer, a warning colour that stays while it is picked */
+#model.remote { border-color: #d98e3f; color: #d98e3f; font-weight: 600; }
 .persona-for:focus-visible, .persona-again:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .persona-again { border: 0; max-width: 100%; }
 .persona-line { margin: 0 0 2px; }
@@ -155,3 +157,62 @@ dialog.privacy details{margin-top:10px}
 dialog.privacy li{word-break:break-all;font-size:12px}
 .pv-failed{color:#c0392b}
 .pv-close{margin-top:14px;padding:6px 16px;border:0;border-radius:6px;background:#7c5cff;color:#fff;cursor:pointer}
+
+/* settings panel (sources) */
+.pv-note{margin:8px 0;font-size:13px;opacity:.85}
+.pv-link{border:0;background:none;color:#7c5cff;cursor:pointer;padding:0;font:inherit;text-decoration:underline}
+dialog.settings{width:min(640px,94vw)}
+dialog.settings h3{margin:18px 0 6px;font-size:14px}
+dialog.settings .st-hint{font-size:12px;opacity:.75;margin:0 0 8px}
+.st-own{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid rgba(128,128,128,.2)}
+.st-own .st-text{flex:1;min-width:0}
+.st-own .st-addr{font-family:ui-monospace,Menlo,monospace;font-size:12px;opacity:.8;word-break:break-all}
+.st-own small{display:block;opacity:.7}
+.st-kind{display:inline-block;font-size:11px;padding:0 6px;border:1px solid rgba(128,128,128,.5);border-radius:9px;margin-left:6px;opacity:.85}
+.st-x{border:0;background:none;color:inherit;cursor:pointer;font-size:18px;line-height:1;opacity:.6}
+.st-x:hover{opacity:1;color:#c0392b}
+.st-form{display:grid;gap:6px;margin-top:8px}
+.st-form input[type=text]{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid rgba(128,128,128,.5);border-radius:6px;background:transparent;color:inherit;font:inherit}
+.st-form .st-btns{display:flex;gap:8px}
+.st-form button{padding:6px 14px;border:1px solid rgba(128,128,128,.5);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+.st-form button.st-add{background:#7c5cff;border-color:#7c5cff;color:#fff}
+.st-form button:disabled{opacity:.5;cursor:default}
+.st-got{margin-top:8px;padding:8px 10px;border-radius:6px;background:rgba(128,128,128,.12);font-size:13px}
+.st-got ol{margin:6px 0 0;padding-left:18px}
+.st-got li{margin:4px 0;word-break:break-word}
+.st-got a,.st-got .st-t{font-weight:600}
+.st-got .st-gap{color:#c0392b}
+.st-got small{display:block;opacity:.7}
+.st-kinds{font-size:12px;opacity:.8;margin:2px 0 0;padding-left:16px}
+dialog.settings details.st-listed{margin-top:16px;border-top:1px solid rgba(128,128,128,.2);padding-top:8px}
+dialog.settings details.st-listed>summary{cursor:pointer;font-size:14px;font-weight:600}
+
+/* a mechanical draft: the reply as the reading gives it, until the model's words (or the same words, final) replace it */
+.answer.draft{opacity:.82}
+
+/* the other binding of a name, beside the answer and never merged into it */
+.alt{margin:8px 0 2px;padding:8px 10px;border-left:3px solid rgba(124,92,255,.55);background:rgba(128,128,128,.08);border-radius:0 6px 6px 0;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.alt .alt-text{flex:1;min-width:200px;opacity:.9}
+.alt .alt-use{padding:4px 10px;border:1px solid rgba(124,92,255,.7);border-radius:6px;background:transparent;color:inherit;cursor:pointer;font-size:12px}
+.alt .alt-use:hover{background:rgba(124,92,255,.15)}
+
+/* the one label of a reply: what kind it is, above its words */
+.rlabel{display:inline-flex;gap:0;align-items:baseline;margin:0 0 4px;padding:1px 8px 1px 7px;border-radius:10px;font-size:11px;letter-spacing:.02em;border:1px solid rgba(128,128,128,.35);border-left-width:3px}
+.rlabel b{font-weight:650;text-transform:uppercase;font-size:10.5px;letter-spacing:.06em}
+.rlabel span{opacity:.75}
+.rl-computed{border-left-color:#3b82f6}.rl-looked{border-left-color:#22a06b}.rl-own{border-left-color:#7c5cff}.rl-told{border-left-color:#e0a030}
+.rl-model{border-left-color:#e0702f;background:rgba(224,112,47,.1)}.rl-gap{border-left-color:#8a8f98}.rl-chat{border-left-color:#8a8f98}.rl-none{border-left-color:#8a8f98}
+
+/* THE WORKINGS (scaffolding): one switch hides the reply labels, the source chips and the Discourse panel; "How this was answered" is not among them */
+:root[data-workings="off"] .rlabel, :root[data-workings="off"] .dx-origin, :root[data-workings="off"] #dsc-b, :root[data-workings="off"] #dsc{display:none !important}
+
+/* what was sent to the model: verbatim, wrapped, never summarised */
+.dx-call{margin:0 0 14px;padding:0 0 10px;border-bottom:1px solid var(--line2)}
+.dx-callhead{margin:6px 0 4px;font-size:13px}
+.dx-calllabel{margin:8px 0 2px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;opacity:.7}
+.dx-pre.dx-prompt{white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;user-select:text}
+
+/* the link to the compare page, in the rail beside the buttons */
+.rail .rail-link { width: var(--touch); height: var(--touch); border-radius: var(--r-md); display: grid; place-items: center; color: var(--ink2); text-decoration: none; }
+.rail .rail-link:hover { background: var(--side2); color: var(--ink); }
+.rail .rail-link svg { width: 20px; height: 20px; }

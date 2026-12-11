@@ -27,6 +27,12 @@
     <button type="button" id="railPrivacy" title="Privacy: what may leave this computer" aria-label="Privacy settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg>
     </button>
+    <button type="button" id="railSettings" title="Settings: the sources the chat may look in" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+    <a href="/compare.html" id="railCompare" class="rail-link" title="Compare two models on one conversation" aria-label="Compare two models">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="7" height="14" rx="1.5"/><rect x="14" y="5" width="7" height="14" rx="1.5"/></svg>
+    </a>
     <button type="button" id="railTheme" title="Light or dark" aria-label="Switch between light and dark">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
     </button>
@@ -94,7 +100,7 @@
           </button>
           <input type="file" id="file" accept=".txt,.md,text/plain,text/markdown" hidden>
           <select id="persona" class="persona-for" aria-label="Persona for this message" title="Answer this one message as a persona: it changes only answers about “you” (a simulation, no model)"></select>
-          <select id="model" class="persona-for" aria-label="Which model words the replies" title="Which model on this computer words the replies" hidden></select>
+          <select id="model" class="persona-for" aria-label="Which model gets the message" title="The first is the chat's own: it answers from what it knows and the model words it. Any other model you pick gets your message straight." hidden></select>
           <div class="sp"></div>
           <button type="submit" class="cbtn send" id="send" title="Send" aria-label="Send">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>
@@ -106,8 +112,11 @@
   </main>
 </div>
 <dialog class="privacy" id="privacy" aria-labelledby="privacyTitle"></dialog>
+<dialog class="privacy settings" id="settings" aria-labelledby="settingsTitle"></dialog>
 <div class="toast" id="toast"></div>
 <script type="module" src="/fold.js"></script>
 <script type="module" src="/privacy.js"></script>
+<script type="module" src="/settings.js"></script>
+<script src="/discourse-panel.js" defer></script>
 </body>
 </html>

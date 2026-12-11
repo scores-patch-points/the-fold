@@ -11,6 +11,7 @@
 // PURE: no fetch, no fs, no clock. It reads the ledger and the claim book it is handed and writes words and numbers; whatever is shown can be traced to a ledger entry (a message, a step, a snapshot).
 //   theoryOf({ ledger, claims, state, threadId }) -> Discourse@1
 import { LABEL, MARK_TEXT } from "./acts.mjs";
+import { thoughtsOf } from "./thoughts.mjs";
 
 export const SCHEMA = "Discourse@1";
 
@@ -68,6 +69,13 @@ export function didOf(rec) {
     else if (s.step === "verb_stand_in") out.push(s.ran === false ? "could not look for a verb that means the same (the embedder was not reachable)" : "looked for a verb that means the same");
     else if (s.step === "research") out.push(`tried the doors that fill a “${s.gap}” gap: ${s.doors?.length ? s.doors.join(", ") : "none declared"}`);
     else if (s.step === "no_research") out.push(`did not look anything up: ${s.why}`);
+    else if (s.step === "prosify") out.push(s.gap === "brought_new" ? `the model's wording of the record brought ${(s.brought ?? []).join(", ")}, which the record does not hold: refused, the mechanical words stand` : s.gap === "too_slow" ? `the model was too slow to word it (over ${Math.round((s.budget_ms ?? 0) / 1000)} s, ${s.of}): the mechanical words stand` : `the model could not word it (${s.gap}): the mechanical words stand`);
+    else if (s.step === "mouth_said") out.push(`read back what the model said: it brought ${(s.introduced ?? []).join(", ")}, which nothing held (possible only, not told)`);
+    else if (s.step === "source_belief") out.push(`asked ${s.asks}: ${s.because}`);
+    else if (s.step === "own_sources") out.push(s.ok ? `found it in your own sources (${s.source})` : `your own sources did not answer (${s.gap})`);
+    else if (s.step === "route") out.push(`took the marks as asking a time of an event not yet over: a source must state a date from ${s.from ?? "today"} on`);
+    else if (s.step === "ellipsis") out.push(`read it in full as “${s.read_as}”`);
+    else if (s.step === "refined") out.push(`took “${s.added}” as part of the question it had left open, “${s.of}” (${s.gap})`);
     else if (s.step === "language") out.push(`checked what language it is${s.language ? ` (${s.language})` : ""}`);
     else if (s.step === "addressed") out.push(`took it as said to ${s.to}`);
     else out.push(s.step);
@@ -84,7 +92,28 @@ const isDispute = (rec) => (rec.marks ?? []).includes("correction_mark") || !!re
 /** a push-back REVISED something: a sentence set aside, a pronoun re-bound or a class settled, or the reply is itself a correction. Adding the message to what is held is not a revision. */
 const revised = (r) => (r.after?.withdrawn ?? 0) > (r.before?.withdrawn ?? 0) || (r.after?.told ?? 0) !== (r.before?.told ?? 0) || r.after?.binding !== r.before?.binding || r.reply?.type === "correction";
 
-export function theoryOf({ ledger = [], claims = [], claimsOn = true, state = null, threadId = null, learned = {} } = {}) {
+/** WHAT THE CHAT BELIEVES, in plain terms, as it stood when turn `cut` had ended: the sentences it holds (who said each, and whether it was taken back), the beings it knows, what it is unsure of.
+ *  `held` is read from the thread: { sentences: [{ order, text, given }], takenBack: { [order]: turn }, beings: [{ name, kind, first }] }. Pure: every line is a field of the record, none is generated. */
+export function beliefsOf({ held = null, ledger = [], cut = 0, draws = [], leans = null, choices = [] } = {}) {
+  const facts = cut ? ledger[cut - 1]?.after?.facts ?? 0 : 0, turnOf = (o) => { const i = ledger.findIndex((r) => (r.after?.facts ?? 0) > o); return i < 0 ? null : ledger[i].n; };
+  const holds = (held?.sentences ?? []).filter((x) => x.order < facts).map((x) => { const back = held?.takenBack?.[x.order]; return { text: x.text, from: x.given ?? "you", turn: turnOf(x.order), status: back != null && back <= cut ? "taken back" : "held", ...(back != null && back <= cut ? { takenBackAt: back } : {}) }; });
+  const beings = (held?.beings ?? []).filter((b) => b.name && (b.first ?? 0) < facts).map((b) => ({ name: b.name, kind: b.kind ?? null }));
+  const refinedTurns = new Set(ledger.flatMap((r) => (r.steps ?? []).filter((s) => s.step === "refined" && s.turn != null).map((s) => s.turn)));
+  const unsure = [];
+  for (const r of ledger) {
+    const read = (r.steps ?? []).find((s) => s.step === "ellipsis")?.read_as;
+    if (r.reply?.handled === false && r.reply?.gap && !refinedTurns.has(r.wp ?? r.n)) unsure.push({ what: read ?? r.message, why: clip((r.steps ?? []).find((s) => s.step === "refined")?.why ?? r.reply.text, 220), turn: r.n, kind: "unanswered" });   // a refined question says its own reason, not the preamble about how it was read
+    if (r.act?.open) unsure.push({ what: clip(r.message, 80), why: `I took it as ${actLabel(r.act.working)}; it could also be ${(r.act.alternatives ?? []).map(actLabel).join(" or ")}`, turn: r.n, kind: "unclear" });
+  }
+  return { schema: "Beliefs@1", at: cut, holds, beings, unsure, draws, leans, choices };
+}
+
+export function theoryOf({ ledger: whole = [], claims: allClaims = [], claimsOn = true, state = null, threadId = null, learned = {}, at = null, about = null, held = null, expectations = {}, sources = null } = {}) {
+  // A CURSOR: with `at`, the theory is the one the record gives when turn `at` had ended: the turns up to it, the claims those turns put on the record, and the checks over only those. Nothing after it is read.
+  // `about` is what the chat took the conversation to be about at that turn (where.snapshot(at)), handed in: this file stays pure. TYPED GAP: a claim's standing is read as it is NOW; its standing at the cursor
+  // needs the log replayed to that turn.
+  const total = whole.length, cut = at === null || at === undefined ? total : Math.max(0, Math.min(total, Math.trunc(Number(at)) || 0));
+  const ledger = whole.slice(0, cut), seen = new Set(ledger.flatMap((r) => r.claimIds ?? [])), claims = cut === total ? allClaims : allClaims.filter((c) => seen.has(c.id));
   const book = new Map(claims.map((c) => [c.id, c]));
   const turns = ledger.map((rec, i) => {
     const prior = ledger[i - 1] ?? null, delta = deltaOf(rec.before, rec.after);
@@ -92,7 +121,7 @@ export function theoryOf({ ledger = [], claims = [], claimsOn = true, state = nu
     return {
       n: rec.n, message: rec.message, at: rec.at ?? null,
       taken: { act, label: actLabel(act), marks: markWords(rec.marks), alternatives: (rec.act?.alternatives ?? []).map(actLabel), open: !!rec.act?.open, aboutChat: !!rec.aboutChat },
-      did: didOf(rec), changed: delta,
+      did: didOf(rec), changed: delta, layers: rec.layers ?? null,   // EOT → mechanical → prosified, as that reply had them
       replied: { text: clip(rec.reply?.text, 260), type: rec.reply?.type ?? null, handled: !!rec.reply?.handled, gap: rec.reply?.gap ?? null, from: rec.reply?.from ?? null },
       claims: (rec.claimIds ?? []).map((id) => book.get(id)).filter(Boolean).map(claimView),
       dispute: isDispute(rec) && !!prior, revised: isDispute(rec) && !!prior && revised(rec),
@@ -144,7 +173,7 @@ export function theoryOf({ ledger = [], claims = [], claimsOn = true, state = nu
   const failing = [...new Set(checks.filter((c) => !c.ok && c.severity === "fail").flatMap((c) => c.turns))];
   const account = { turns: turns.length, accounted: turns.filter((t) => !t.flags.some((f) => f.severity === "fail")).length, unaccounted: failing };
   return {
-    schema: SCHEMA, thread: threadId, as_of_turn: turns.length,
+    schema: SCHEMA, thread: threadId, as_of_turn: turns.length, turns_total: total, cursor: cut, about, beliefs: beliefsOf({ held, ledger, cut, draws: sources?.draws ?? [], leans: sources?.leans ?? null, choices: sources?.choices ?? [] }), thinks: thoughtsOf({ ledger, expectations, cut, threadId }),
     theory: {
       system: "a conversation between you and the chat, one message at a time",
       parts: ["STOCKS: what has been told, who is known, what the chat has put on the record", "FLOWS: each message in, what it was taken as, what the chat did, what changed, the reply", "FEEDBACK: pushing back on an answer, and whether anything moved", "BOUNDARY: what it could not read or place", "FIT: the checks below, over its own record"],

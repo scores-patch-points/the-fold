@@ -16,7 +16,7 @@ import { resolveSegments, hostAllowed, MIME } from "../server.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SURFACE = path.join(ROOT, "surface"), BRAND = path.join(ROOT, "brand");
-const API = new Set(["/api/chat", "/api/new", "/api/state", "/api/doors", "/api/disclose", "/api/personas", "/api/persona", "/api/privacy", "/api/translate", "/api/models"]);
+const API = new Set(["/api/chat", "/api/new", "/api/state", "/api/discourse", "/api/doors", "/api/disclose", "/api/personas", "/api/persona", "/api/privacy", "/api/sources/try", "/api/translate", "/api/models", "/api/compare", "/api/compare/new", "/api/belief/proof"]);
 
 const pins = JSON.parse(fs.readFileSync(path.join(ROOT, "fold.json"), "utf8"));
 const base = process.env.FOLD_PINS_FROM ? path.resolve(process.env.FOLD_PINS_FROM) : ROOT;
@@ -29,6 +29,7 @@ if (missing.length) {
   console.error("the-fold: clone the sibling repos beside this one, or set FOLD_PINS_FROM (see README.md)");
   process.exit(1);
 }
+process.env.FOLD_WEB ??= "1";   // the chat searches the web as well as Wikipedia (chat/web.mjs); FOLD_WEB=0 turns it off, and the privacy panel can switch the source off by name
 process.env.JANUS_HOME ||= at.janus;
 process.env.PHAROS_HOME ||= at.pharos;
 process.env.PENELOPE_HOME ||= at.penelope;
@@ -67,12 +68,14 @@ function proxy(req, res, url) {
   req.pipe(up);
 }
 
+// the one file of the engine's folder this page serves: the panel that shows what the chat thinks the conversation is about, with a cursor over its turns (chat/discourse-panel.js)
+const PANEL = { "/discourse-panel.js": "discourse-panel.js", "/discourse-panel.css": "discourse-panel.css" };
 function serveFile(req, res, url) {
   if (req.method !== "GET" && req.method !== "HEAD") return say(res, 405, "method not allowed");
   const r = resolveSegments(url);
   if (!r.segs) return say(res, r.status, r.why);
-  const brand = r.segs[0] === "brand";
-  const file = r.segs.length ? path.join(brand ? BRAND : SURFACE, ...(brand ? r.segs.slice(1) : r.segs)) : path.join(SURFACE, "index.html");
+  const brand = r.segs[0] === "brand", panel = r.segs.length === 1 ? PANEL[`/${r.segs[0]}`] : null;
+  const file = panel ? path.join(ROOT, "chat", panel) : r.segs.length ? path.join(brand ? BRAND : SURFACE, ...(brand ? r.segs.slice(1) : r.segs)) : path.join(SURFACE, "index.html");
   let st; try { st = fs.statSync(file); } catch { return say(res, 404, "not found"); }
   if (!st.isFile()) return say(res, 404, "not found");
   res.writeHead(200, { "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "content-length": st.size, "cache-control": "no-store", "x-content-type-options": "nosniff", "x-frame-options": "DENY", "content-security-policy": "default-src 'self'; frame-ancestors 'none'" });

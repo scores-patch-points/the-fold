@@ -6,7 +6,15 @@ import { pathToFileURL } from "node:url";
 
 const here = new URL(".", import.meta.url).pathname;
 const KINDS = [["phrase_remembered", "INS·Figure"], ["phrase_met", "INS·Figure"], ["slot_open", "DEF·Figure"], ["slot_fit", "EVA·Figure"]];
-export async function openPhraseMemory(dir) {
+// ONE MEMORY PER LOG, OPENED ONCE PER PROCESS (found live 2026-12-09: every new chat opened it again, and opening it folds the whole log, with the unindexed tail of a log being written read backwards entry by entry:
+// 7 to 9 seconds with the event loop blocked on the first message of each chat, growing with the log). The memory is the log's, not the thread's: what was found is kept for the next time, in any chat.
+const opened = new Map();
+export function openPhraseMemory(dir) {
+  const key = path.resolve(String(dir));
+  if (!opened.has(key)) opened.set(key, openOnce(dir).catch((e) => { opened.delete(key); throw e; }));
+  return opened.get(key);
+}
+async function openOnce(dir) {
   const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, "..", "..", "pharos");
   const P = await import(pathToFileURL(path.join(pharosHome, "lib", "pharos.mjs")).href);
   const h = P.open("fold-phrases", { dir, writer: "khora-chat" });

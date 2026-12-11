@@ -59,7 +59,9 @@ export async function fetchPrompt(p, { fetchImpl = globalThis.fetch } = {}) {
 }
 
 const NO_SPACE_BEFORE = new Set([",", ".", ";", ":", "!", "?", ")", "’", "'s", "n't"]), NO_SPACE_AFTER = new Set(["(", "“", "‘"]);
-export const detok = (forms) => { let o = ""; forms.forEach((w, i) => { o += (i && !NO_SPACE_BEFORE.has(w) && !NO_SPACE_AFTER.has(forms[i - 1]) ? " " : "") + w; }); return o; };
+// `rows` (optional, one per form): where the reader says each token began and ended, the page's own spacing decides, so a word the neural reader cut at its apostrophe ("Cap'n" -> Cap, ', n) is
+// put back as one; without offsets, or for a form put in the row's place ("You're" -> "is"), the closed sets above decide, as before
+export const detok = (forms, rows = null) => { let o = ""; forms.forEach((w, i) => { const a = rows?.[i - 1], b = rows?.[i], known = i > 0 && w === b?.form && Number.isFinite(a?.end) && Number.isFinite(b?.start); o += (i && (known ? b.start > a.end : !NO_SPACE_BEFORE.has(w) && !NO_SPACE_AFTER.has(forms[i - 1])) ? " " : "") + w; }); return o; };
 
 /**
  * readPersona(promptText, { source }) → { identity, source, declaredTools }, read with the reader's rows:
@@ -82,8 +84,8 @@ export async function readPersona(promptText, { source = null } = {}) {
     const keep = new Set(), st = [root.id]; while (st.length) { const x = st.pop(); keep.add(x); for (const k of kids.get(x) ?? []) { if (x === root.id && (k.deprel === "nsubj" || k.deprel === "cop")) continue; if (["parataxis", "dep", "list", "discourse", "vocative"].includes(k.deprel) && x === root.id) continue; st.push(k.id); } }
     const body = rows.filter((r) => keep.has(r.id) && r.upos !== "PUNCT").map((r) => r.id); if (!body.length) return null;
     const lo = Math.min(...body), hi = Math.max(...body);
-    const forms = rows.filter((r) => r.id >= lo && r.id <= hi && (keep.has(r.id) || r.upos === "PUNCT")).map((r) => r.form);   // the predicate as written, commas and all
-    return forms.length ? detok(forms) : null;
+    const sel = rows.filter((r) => r.id >= lo && r.id <= hi && (keep.has(r.id) || r.upos === "PUNCT")), forms = sel.map((r) => r.form);   // the predicate as written, commas and all
+    return forms.length ? detok(forms, sel) : null;
   };
   // the sentences about the protagonist: those that name it (a literal name is found by containment), or, for "you", the opening of the prompt
   const about = protagonist && protagonist !== "you" ? all.filter((c) => c.text.includes(protagonist)) : all.slice(0, 120);

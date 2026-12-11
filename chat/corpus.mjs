@@ -39,6 +39,16 @@ function passageAt(b, s, len) {
 /** a file's name said as a title: the folder it sits in, and its name without the number and the ending */
 const titleOf = (p) => { const parts = String(p).split("/"), file = parts.at(-1), stem = file.slice(0, file.lastIndexOf(".") > 0 ? file.lastIndexOf(".") : file.length); return `${stem.split("_").join(" ").split("-").join(" ")} (${parts.length > 2 ? parts.at(-2) : parts[0]})`; };
 
+/** The names in a question that the thread does NOT hold: the only ones the corpus is asked about. A name is the reader's chunk ("Marie Curie" is one name of two rows), and `held(name)` says whether the thread already has it.
+ *  Found 2026-12-11: the names of "Is Ana taller than Dee?" were joined into ONE string, "Ana Dee", and that string was compared with the single names the thread holds, so it was never held, and a question about two people the person
+ *  had just told about built the whole corpus index: 255 MB of pharos entries decoded on the main thread, about 20 s with the server unable to answer anything, and 1 GB of heap kept for good. */
+export function outsideNames(rows, held) {
+  const KIN = ["compound", "flat", "flat:name"], list = Array.isArray(rows) ? rows : [];
+  const heads = list.filter((r) => r.upos === "PROPN" && !(KIN.includes(r.deprel) && list.some((x) => x.id === r.head && x.upos === "PROPN")));
+  const chunk = (n) => [n, ...list.filter((r) => r.head === n.id && r.upos === "PROPN" && KIN.includes(r.deprel))].sort((a, b) => a.id - b.id).map((r) => r.form).join(" ");
+  return [...new Set(heads.map(chunk))].filter((n) => !held(n));
+}
+
 export function makeCorpus({ stores = corpusPlaces().stores, root = corpusPlaces().root, rowsOf = null, pharosHome = process.env.PHAROS_HOME || path.resolve(HERE, "..", "..", "pharos") } = {}) {
   let built = null, building = null;
   async function build() {
