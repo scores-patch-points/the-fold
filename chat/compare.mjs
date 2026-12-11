@@ -24,7 +24,7 @@ let readerHeld = null;
 const reader = async () => (readerHeld ??= (async () => { const R = await import("../../Zenodotus/native/reading.js"); return R.rowsOfFor("eng"); })());
 const split = (x) => splitSentences(x).map((c) => c.text);
 export const labelOf = (name) => (modelIs(name).remote ? REMOTE.label : name);
-export const CONTEXTS = Object.freeze({ record: "record only (Gary)", transcript: "growing transcript", mechanical: "mechanical, no model" });
+export const CONTEXTS = Object.freeze({ record: "record only (Gary)", transcript: "growing transcript", nominate: "the model nominates, janus reasons", mechanical: "mechanical, no model" });
 export const NO_MODEL = "no model";
 export const armLabel = (a) => (a.context === "mechanical" ? "The Fold alone · mechanical, no model" : `${labelOf(a.model)} · ${CONTEXTS[a.context] ?? a.context}`);
 
@@ -54,7 +54,7 @@ export function makeCompare({ makeThread, arms, id = `compare:${Date.now().toStr
     const ties = new Map(); for (const st of standings) for (const x of st.list) for (const t of x.ties ?? []) if (!ties.has(t.id)) ties.set(t.id, { ...t, stands: J.stands(t.id) });
     return { standings, belief: { vsReference, byEntity: byEntity(Hs), told: Hs[0].entities.told, ties: [...ties.values()] } };
   }
-  const standingView = (st) => ({ counts: st.counts, list: st.list.map(({ f, kind, with: w, why, conditions, offered, nomination }) => ({ claim: sayFrame(f), kind, with: w ? sayFrame(w) : null, why, conditions, offered, nomination: nomination ? { how: nomination.how, with: sayFrame(nomination.with) } : null })) });
+  const standingView = (st) => ({ counts: st.counts, linted: st.counts.restates + st.counts.restates_if + st.counts.against + st.counts.implies, spitballing: st.counts.world, open: st.counts.unstated, list: st.list.map(({ f, kind, with: w, why, conditions, offered, nomination }) => ({ claim: sayFrame(f), kind, with: w ? sayFrame(w) : null, why, conditions, offered, nomination: nomination ? { how: nomination.how, with: sayFrame(nomination.with) } : null })) });
   const askedEver = new Set(); let pending = [];   // the ties on offer after the last turn: { id, a, b, asked } — `asked`: the chat has put the question to the person and it is still open, so a bare yes or no answers it
   async function send(message) {
     const text = String(message ?? "").trim(), n = turns.length + 1;
@@ -64,13 +64,13 @@ export function makeCompare({ makeThread, arms, id = `compare:${Date.now().toStr
     if (heard.length) for (let k = 0; k < snapshots.length; k++) { const j = await judged(snapshots[k]); turns[k].arms.forEach((a, i) => { a.standing = standingView(j.standings[i]); }); turns[k].belief = j.belief; }
     const run = async (i) => {
       const arm = arms[i], label = armLabel(arm), th = await threadOf(i), t0 = Date.now();
-      const mech = arm.context === "mechanical";
-      const { out, calls } = await recordingPrompts(() => (mech ? withoutModel(() => th.turn(text)) : withModel(arm.model, () => th.turn(text, { direct: true, context: arm.context, ...(arm.context === "transcript" ? { transcript: histories[i] } : {}) }))));
-      const ms = Date.now() - t0, said = String(out?.text ?? ""), answered = mech ? out?.handled !== false && !!said.trim() : out?.voice === "model";
+      const mech = arm.context === "mechanical", nominate = arm.context === "nominate";
+      const { out, calls } = await recordingPrompts(() => (mech ? withoutModel(() => th.turn(text)) : nominate ? withModel(arm.model, () => th.turn(text, { context: "record" })) : withModel(arm.model, () => th.turn(text, { direct: true, context: arm.context, ...(arm.context === "transcript" ? { transcript: histories[i] } : {}) }))));
+      const ms = Date.now() - t0, said = String(out?.text ?? ""), answered = (mech || nominate) ? out?.handled !== false && !!said.trim() : out?.voice === "model";
       if (answered) {
         histories[i].push({ you: text, it: said });
         // INGEST: what the arm said enters its own fold as ITS words, apart from what the person told. The mechanical arm quotes the sentences it rests on: those are the person's, already held, and are taken out first.
-        let body = said; if (mech) for (const e of out?.evidence ?? []) if (e?.text) body = body.split(`“${e.text}”`).join("").split(e.text).join("");
+        let body = said; if (mech || nominate) for (const e of out?.evidence ?? []) if (e?.text) body = body.split(`“${e.text}”`).join("").split(e.text).join("");
         const sentences = pieces(body, split).flatMap((p) => p.parts).map((s) => s.trim()).filter(Boolean);
         if (sentences.length) await th.say(sentences.join(" "), { given: label });
       }
