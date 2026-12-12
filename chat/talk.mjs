@@ -6,6 +6,7 @@
 //   TYPED GAP: a plain general statement with no name and no number ("cats hate water") passes: it is marked as the model's talk, not checked.
 import { chat, modelName, BUDGET } from "./models.mjs";
 import { isRemote, modelIs, REMOTE } from "./remote-model.mjs";
+import { minimalBrief } from "./prompt-stack.mjs";
 
 const low = (r) => String(r?.lemma ?? r?.form ?? "").toLowerCase();
 const feats = (r) => String(r?.feats ?? "").split("|");
@@ -172,9 +173,10 @@ export function bearsOn(rows, history = [], told = []) {
 /** talk({ message, shape, history: [{ you, it }], told: [sentences], names, rowsOf, split, persona, onPart }) -> { ok, text, refused: [{ text, why }], model } */
 export async function talk({ message, shape, history = [], told = [], names = new Set(), rowsOf, split, persona = null, onPart = null, generate = chat, language = null, found = null, window = 8 }) {
   const model = modelName(); if (!model) return { ok: false, why: "no model" };
-  if (shape === "chat") return chatTalk({ message, model, history, told, persona, onPart, generate, language, found, window });
+  if (shape === "chat") return chatTalk({ message, model, history, told, persona, onPart, generate, language, found, window, rowsOf });
   const given = shape === "make" ? { history, told } : bearsOn(rowsOf(message) ?? [], history, told);   // `told` and `history` whole still say which names and figures are the person's own (below)
-  const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, given.told.length ? `What the person has told you in this chat:\n${given.told.slice(-8).map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social, language ? `Reply in ${language}.` : null].filter(Boolean).join("\n\n");
+  const briefTold = isRemote(model) && rowsOf ? minimalBrief(message, told, { rowsOf }).told : null;   // the frontier is the only layer that leaves the machine: it is handed the smallest thing that answers, not the window
+  const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, (briefTold ?? given.told.slice(-8)).length ? `What the person has told you in this chat:\n${(briefTold ?? given.told.slice(-8)).map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social, language ? `Reply in ${language}.` : null].filter(Boolean).join("\n\n");
   const turns = given.history.slice(-4).flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]);
   // the instructions go with the person's words: not every small model takes a system message of its own. The one remote model does, and Gary's question-last rule is that the person's own message is the final turn,
   // verbatim, never wrapped in a directive about itself, so it is handed a system message and then the person's words as they were said.
@@ -206,14 +208,14 @@ export function foundOf(r) {
 /** DIRECT CHAT: the model speaks to the person, in Gary's order. ONE system message that STATES what is so (who the model is, what program it is talking through, what the person has told the program), no instruction about what not to say
  *  (information-not-prohibition); then the conversation as it was said, both ways; then the person's own message LAST and verbatim (question-last). Nothing the model says is struck by the content filter that the small local models need:
  *  the reply is marked as the model's own words, not checked against any source, and says where the model runs. A reply that only repeats the person's words is the one thing dropped. */
-async function chatTalk({ message, model, history, told, persona, onPart, generate, language, found = null, window = 8 }) {
+async function chatTalk({ message, model, history, told, persona, onPart, generate, language, found = null, window = 8, rowsOf = null }) {
   const who = isRemote(model) ? REMOTE.label : model, home = modelIs(model).remote ? "on OpenCode's computers" : "on the person's own computer";
   const system = [
     `You are ${who}, a language model running ${home}, talking with a person through The Fold, a chat program that keeps a record of what the person tells it.`,
     "Reply to the person's message directly, in plain text, at the length it deserves.",
     persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null,
     found ? `The program looked at the message before it reached you and produced: ${found.text}${found.from.length ? ` (from ${found.from.join(", ")})` : ""}` : null,
-    told.length ? `What the person has told the program in this chat, in order, and all it holds:\n${told.slice(-40).map((t, i) => `${i + 1}. ${t}`).join("\n")}` : null,
+    told.length ? `What the person has told the program in this chat that bears on your message:\n${(isRemote(model) && rowsOf ? minimalBrief(message, told, { rowsOf }).told : told.slice(-40)).map((t, i) => `${i + 1}. ${t}`).join("\n")}` : null,
     language ? `Reply in ${language}.` : null,
   ].filter(Boolean).join("\n\n");
   const turns = (window === Infinity ? history : history.slice(-window)).flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]).filter((m) => String(m.content ?? "").trim());
