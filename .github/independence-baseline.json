@@ -1,0 +1,1972 @@
+[
+ {
+  "rule": "workflow",
+  "file": ".github/workflows/vendor-kernel-parity.yml",
+  "text": "repository: scores-patch-points/khora"
+ },
+ {
+  "rule": "sibling",
+  "file": "bin/sync.mjs",
+  "text": "const at = path.join(HOME, \"janus\", \"pharos.json\"), lib = path.join(HOME, \"pharos\", \"lib\"), say = (t) => console.log(`${\"janus\".padEnd(10)} ${t}`);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/codec-hunt.mjs",
+  "text": "import { priorJson, priorsHome, PRIORS_HOME } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/codec-hunt.mjs",
+  "text": "import { priorJson, priorsHome, PRIORS_HOME } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/codec-hunt.mjs",
+  "text": "import { codecStatus, codecCache } from \"../../Zenodotus/native/adapters/text/grammar-ud.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/codec-hunt.mjs",
+  "text": "import { codecStatus, codecCache } from \"../../Zenodotus/native/adapters/text/grammar-ud.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/codec-hunt.mjs",
+  "text": "import { availableStems } from \"../../Zenodotus/native/the-fold/langid.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/codec-hunt.mjs",
+  "text": "import { availableStems } from \"../../Zenodotus/native/the-fold/langid.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/codec-hunt.mjs",
+  "text": "const A = deps.karaka ?? await import(\"./karaka-attune.mjs\"), R = deps.reading ?? await import(\"../../Zenodotus/native/reading.js\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/codec-hunt.mjs",
+  "text": "const A = deps.karaka ?? await import(\"./karaka-attune.mjs\"), R = deps.reading ?? await import(\"../../Zenodotus/native/reading.js\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/codec-hunt.mjs",
+  "text": "const BUILDER = fileURLToPath(new URL(\"../../Zenodotus/native/scripts/train-ud-language.mjs\", import.meta.url));"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/codec-hunt.mjs",
+  "text": "const BUILDER = fileURLToPath(new URL(\"../../Zenodotus/native/scripts/train-ud-language.mjs\", import.meta.url));"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/codec-learn.mjs",
+  "text": "import { codecCache } from \"../../Zenodotus/native/adapters/text/grammar-ud.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/codec-learn.mjs",
+  "text": "import { codecCache } from \"../../Zenodotus/native/adapters/text/grammar-ud.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/codec-learn.test.mjs",
+  "text": "const MORSE = (() => { for (const d of [process.env.KHORA_PRIORS_DIR, path.join(os.homedir(), \"Documents\", \"janus\", \"priors\")].filter(Boolean)) { try { return JSON.parse(fs.readFileSync(path.join(d, \""
+ },
+ {
+  "rule": "escape",
+  "file": "chat/compare.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/compare.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/compare.mjs",
+  "text": "const reader = async () => (readerHeld ??= (async () => { const R = await import(\"../../Zenodotus/native/reading.js\"); return R.rowsOfFor(\"eng\"); })());"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/compare.mjs",
+  "text": "const reader = async () => (readerHeld ??= (async () => { const R = await import(\"../../Zenodotus/native/reading.js\"); return R.rowsOfFor(\"eng\"); })());"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/condense.test.mjs",
+  "text": "try { const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\"); R = await rowsOfFor(\"eng\"); ({ condense } = await import(\"./condense.mjs\")); } catch (e) { why = String(e?.message ?? e)."
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/condense.test.mjs",
+  "text": "try { const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\"); R = await rowsOfFor(\"eng\"); ({ condense } = await import(\"./condense.mjs\")); } catch (e) { why = String(e?.message ?? e)."
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/corpus.mjs",
+  "text": "return { stores: env.CORPUS_STORES || path.join(home, \"zenodotus-pharos\"), root: env.CORPUS_ROOT || path.join(home, \"Zenodotus\") };"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/corpus.mjs",
+  "text": "export function makeCorpus({ stores = corpusPlaces().stores, root = corpusPlaces().root, rowsOf = null, pharosHome = process.env.PHAROS_HOME || path.resolve(HERE, \"..\", \"..\", \"pharos\") } = {}) {"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/corpus.mjs",
+  "text": "export function makeCorpus({ stores = corpusPlaces().stores, root = corpusPlaces().root, rowsOf = null, pharosHome = process.env.PHAROS_HOME || path.resolve(HERE, \"..\", \"..\", \"pharos\") } = {}) {"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/corrections.test.mjs",
+  "text": "const HAVE = !!(await import(\"../../Zenodotus/native/adapters/text/gender-of-words.js\").catch(() => null))?.readCorrections;"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/corrections.test.mjs",
+  "text": "const HAVE = !!(await import(\"../../Zenodotus/native/adapters/text/gender-of-words.js\").catch(() => null))?.readCorrections;"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/disclose.mjs",
+  "text": "import { rowsOfFor, readerFor } from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/disclose.mjs",
+  "text": "import { rowsOfFor, readerFor } from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/disclose.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/disclose.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/disclose.mjs",
+  "text": "import { priorsFor, abbreviationsFor } from \"../../Zenodotus/native/the-fold/read-core.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/disclose.mjs",
+  "text": "import { priorsFor, abbreviationsFor } from \"../../Zenodotus/native/the-fold/read-core.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/disclose.mjs",
+  "text": "import { classifyWord } from \"../../Zenodotus/native/adapters/text/wordclass.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/disclose.mjs",
+  "text": "import { classifyWord } from \"../../Zenodotus/native/adapters/text/wordclass.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/disclose.mjs",
+  "text": "import { PANINI_LABELS } from \"../../Zenodotus/native/adapters/text/karaka-total.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/disclose.mjs",
+  "text": "import { PANINI_LABELS } from \"../../Zenodotus/native/adapters/text/karaka-total.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/engine.mjs",
+  "text": "const K = (p) => import(new URL(`../../Zenodotus/${p}`, import.meta.url).href);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/engine.mjs",
+  "text": "const K = (p) => import(new URL(`../../Zenodotus/${p}`, import.meta.url).href);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/engine.mjs",
+  "text": "let E; try { E = await import(\"../../Zenodotus/native/adapters/text/embed-personhood.js\"); } catch { return null; }"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/engine.mjs",
+  "text": "let E; try { E = await import(\"../../Zenodotus/native/adapters/text/embed-personhood.js\"); } catch { return null; }"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/eot-claims-roads.test.mjs",
+  "text": "import { karakaRows } from \"../../Zenodotus/native/adapters/text/karaka-total.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/eot-claims-roads.test.mjs",
+  "text": "import { karakaRows } from \"../../Zenodotus/native/adapters/text/karaka-total.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/eot-claims.mjs",
+  "text": "import { toEot } from \"../../Zenodotus/native/kernel/eot-rich.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/eot-claims.mjs",
+  "text": "import { toEot } from \"../../Zenodotus/native/kernel/eot-rich.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/eot-claims.mjs",
+  "text": "import { invertedCondition, helperReadAsMain } from \"../../Zenodotus/native/adapters/text/inverted-condition.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/eot-claims.mjs",
+  "text": "import { invertedCondition, helperReadAsMain } from \"../../Zenodotus/native/adapters/text/inverted-condition.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/eot-claims.mjs",
+  "text": "import { mereologyBuilder, alignRows } from \"../../Zenodotus/native/adapters/text/text-mereology.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/eot-claims.mjs",
+  "text": "import { mereologyBuilder, alignRows } from \"../../Zenodotus/native/adapters/text/text-mereology.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/eye.mjs",
+  "text": "import { makeGary } from \"../../Zenodotus/native/organs/gary.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/eye.mjs",
+  "text": "import { makeGary } from \"../../Zenodotus/native/organs/gary.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/holograph.mjs",
+  "text": "import { featsOf } from \"../../Zenodotus/native/adapters/text/gender-from-corpus.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/holograph.mjs",
+  "text": "import { featsOf } from \"../../Zenodotus/native/adapters/text/gender-from-corpus.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/ideation.test.mjs",
+  "text": "const organ = (f) => ({ skip: T.skip || (fs.existsSync(new URL(`../../Zenodotus/native/organs/${f}`, import.meta.url)) ? false : `native/organs/${f} is not in this checkout`) });"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/ideation.test.mjs",
+  "text": "const organ = (f) => ({ skip: T.skip || (fs.existsSync(new URL(`../../Zenodotus/native/organs/${f}`, import.meta.url)) ? false : `native/organs/${f} is not in this checkout`) });"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/ideation.test.mjs",
+  "text": "const prior = (await import(\"../../Zenodotus/native/adapters/text/gender-of-words.js\").catch(() => null))?.makeDefaultNameGenderPrior?.({}), have = !!prior && !prior.missing;"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/ideation.test.mjs",
+  "text": "const prior = (await import(\"../../Zenodotus/native/adapters/text/gender-of-words.js\").catch(() => null))?.makeDefaultNameGenderPrior?.({}), have = !!prior && !prior.missing;"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/ingest.mjs",
+  "text": "import { speechVerbFromActPrior, loadActPrior } from \"../../Zenodotus/native/adapters/text/speech-frames.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/ingest.mjs",
+  "text": "import { speechVerbFromActPrior, loadActPrior } from \"../../Zenodotus/native/adapters/text/speech-frames.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/ingest.mjs",
+  "text": "import { frameVerbs } from \"../../Zenodotus/native/adapters/text/frames-layer.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/ingest.mjs",
+  "text": "import { frameVerbs } from \"../../Zenodotus/native/adapters/text/frames-layer.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/janus-door.mjs",
+  "text": "const where = () => [process.env.JANUS_HOME, path.resolve(HERE, \"..\", \"..\", \"janus\"), path.join(os.homedir(), \"Documents\", \"janus\")].filter(Boolean);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/karaka-attune.mjs",
+  "text": "import { codecCache } from \"../../Zenodotus/native/adapters/text/grammar-ud.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/karaka-attune.mjs",
+  "text": "import { codecCache } from \"../../Zenodotus/native/adapters/text/grammar-ud.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/language-gate.test.mjs",
+  "text": "const READING = await import(\"../../Zenodotus/native/reading.js\").catch(() => null), HAVE = !!READING?.readerFor;"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/language-gate.test.mjs",
+  "text": "const READING = await import(\"../../Zenodotus/native/reading.js\").catch(() => null), HAVE = !!READING?.readerFor;"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/language-place.mjs",
+  "text": "import { priorJson } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/language-place.mjs",
+  "text": "import { priorJson } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/language-place.mjs",
+  "text": "import { availableStems, identifyLanguage } from \"../../Zenodotus/native/the-fold/langid.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/language-place.mjs",
+  "text": "import { availableStems, identifyLanguage } from \"../../Zenodotus/native/the-fold/langid.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/language-place.mjs",
+  "text": "import { MIN_WORDS, LATIN_MARGIN_FLOOR } from \"../../Zenodotus/native/adapters/text/language-gate.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/language-place.mjs",
+  "text": "import { MIN_WORDS, LATIN_MARGIN_FLOOR } from \"../../Zenodotus/native/adapters/text/language-gate.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/language-place.mjs",
+  "text": "import { givenNames } from \"../../Zenodotus/native/adapters/text/recase.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/language-place.mjs",
+  "text": "import { givenNames } from \"../../Zenodotus/native/adapters/text/recase.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/log-dir.mjs",
+  "text": "const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, \"..\", \"..\", \"pharos\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/mouth-voice.mjs",
+  "text": "import { makeGary } from \"../../Zenodotus/native/organs/gary.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/mouth-voice.mjs",
+  "text": "import { makeGary } from \"../../Zenodotus/native/organs/gary.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/name-fold.mjs",
+  "text": "const HERE = path.dirname(fileURLToPath(import.meta.url)), LIBRARY = () => process.env.FOLD_LIBRARY || path.resolve(HERE, \"..\", \"..\", \"Zenodotus\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/name-fold.mjs",
+  "text": "const HERE = path.dirname(fileURLToPath(import.meta.url)), LIBRARY = () => process.env.FOLD_LIBRARY || path.resolve(HERE, \"..\", \"..\", \"Zenodotus\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/organs.mjs",
+  "text": "const v = process.versions, math = versionAt(process.env.MATHJS_DIR || path.join(import.meta.dirname, \"..\", \"..\", \"khora\", \"node_modules\", \"mathjs\"));"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/organs.test.mjs",
+  "text": "const reading = await import(\"../../Zenodotus/native/reading.js\").catch(() => null);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/organs.test.mjs",
+  "text": "const reading = await import(\"../../Zenodotus/native/reading.js\").catch(() => null);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/parse-log.mjs",
+  "text": "const SIBLINGS = path.join(import.meta.dirname, \"..\", \"..\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/parse-log.mjs",
+  "text": "process.env.ZENODOTUS ||= path.join(SIBLINGS, \"Zenodotus\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/passage-eye.test.mjs",
+  "text": "const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/passage-eye.test.mjs",
+  "text": "const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/passage-eye.test.mjs",
+  "text": "const { OLLAMA } = await import(\"../../Zenodotus/native/adapters/text/embed-personhood.js\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/passage-eye.test.mjs",
+  "text": "const { OLLAMA } = await import(\"../../Zenodotus/native/adapters/text/embed-personhood.js\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/penelope-judge.mjs",
+  "text": "const home = (env, sibling) => (process.env[env] ? path.resolve(process.env[env]) : path.resolve(HERE, \"..\", \"..\", sibling));"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/personas.mjs",
+  "text": "import { rowsOfFor } from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/personas.mjs",
+  "text": "import { rowsOfFor } from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/personas.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/personas.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/personas.mjs",
+  "text": "import { priorsFor, abbreviationsFor } from \"../../Zenodotus/native/the-fold/read-core.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/personas.mjs",
+  "text": "import { priorsFor, abbreviationsFor } from \"../../Zenodotus/native/the-fold/read-core.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/personas.mjs",
+  "text": "import { featsOf } from \"../../Zenodotus/native/adapters/text/gender-from-corpus.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/personas.mjs",
+  "text": "import { featsOf } from \"../../Zenodotus/native/adapters/text/gender-from-corpus.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/phrase-meaning.mjs",
+  "text": "import { definitionOf } from \"../../Zenodotus/native/adapters/text/wiktionary-definition.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/phrase-meaning.mjs",
+  "text": "import { definitionOf } from \"../../Zenodotus/native/adapters/text/wiktionary-definition.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/phrase-memory.mjs",
+  "text": "const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, \"..\", \"..\", \"pharos\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/privacy.mjs",
+  "text": "const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, \"..\", \"..\", \"pharos\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/reason.test.mjs",
+  "text": "const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\"), { referentsInOrder } = await import(\"../../Zenodotus/native/adapters/text/referents-in-order.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/reason.test.mjs",
+  "text": "const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\"), { referentsInOrder } = await import(\"../../Zenodotus/native/adapters/text/referents-in-order.mjs\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/record.mjs",
+  "text": "import { weaveAsk } from \"../../Zenodotus/native/demo/record.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/record.mjs",
+  "text": "import { weaveAsk } from \"../../Zenodotus/native/demo/record.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/record.mjs",
+  "text": "const pharosHome = process.env.PHAROS_HOME ? path.resolve(process.env.PHAROS_HOME) : path.resolve(here, \"..\", \"..\", \"pharos\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/record.mjs",
+  "text": "const holon = path.resolve(here, \"..\", \"..\", \"Zenodotus\", \"holon.json\"); let name = \"khora\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/script-ask.mjs",
+  "text": "const places = () => [process.env.SANSCRIPT_DIR, path.join(HERE, \"..\", \"node_modules\", \"@indic-transliteration\", \"sanscript\"), path.join(HERE, \"..\", \"..\", \"khora\", \"node_modules\", \"@indic-transliterat"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/script-world.mjs",
+  "text": "import { priorJson } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/script-world.mjs",
+  "text": "import { priorJson } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/server.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/server.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/server.mjs",
+  "text": "const know = await (async () => { try { const { makeKnowledge } = await import(\"../../Zenodotus/native/demo/knowledge.mjs\"); return makeKnowledge(); } catch (e) { console.error(\"givers unavailable:\", "
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/server.mjs",
+  "text": "const know = await (async () => { try { const { makeKnowledge } = await import(\"../../Zenodotus/native/demo/knowledge.mjs\"); return makeKnowledge(); } catch (e) { console.error(\"givers unavailable:\", "
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/settings.mjs",
+  "text": "FOLD_FEATCTX_DIR: beside(\"Panini\", \"tables\"), FOLD_SUPPORT_AUX: beside(\"Panini\", \"tables\", \"support-aux.json\"), FOLD_MOOD_MARKING: beside(\"Panini\", \"tables\", \"mood-marking.json\"),"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/shouting.test.mjs",
+  "text": "import { recaseEnglish } from \"../../Zenodotus/native/adapters/text/recase.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/shouting.test.mjs",
+  "text": "import { recaseEnglish } from \"../../Zenodotus/native/adapters/text/recase.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/story-ask.mjs",
+  "text": "import { makeGary } from \"../../Zenodotus/native/organs/gary.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/story-ask.mjs",
+  "text": "import { makeGary } from \"../../Zenodotus/native/organs/gary.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/surprise.mjs",
+  "text": "import { priorJson } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/surprise.mjs",
+  "text": "import { priorJson } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/surprise.mjs",
+  "text": "import { createHolograph, predict } from \"../../Zenodotus/native/kernel/bayes-surprise.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/surprise.mjs",
+  "text": "import { createHolograph, predict } from \"../../Zenodotus/native/kernel/bayes-surprise.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/surprise.mjs",
+  "text": "import { consequentialSurprise } from \"../../Zenodotus/native/kernel/consequential-surprise.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/surprise.mjs",
+  "text": "import { consequentialSurprise } from \"../../Zenodotus/native/kernel/consequential-surprise.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/surprise.mjs",
+  "text": "import { dependentsIndex } from \"../../Zenodotus/native/kernel/cascade.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/surprise.mjs",
+  "text": "import { dependentsIndex } from \"../../Zenodotus/native/kernel/cascade.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/talk-reader.test.mjs",
+  "text": "try { const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\"); const p = await rowsOfFor(\"eng\"); rows = (t) => p.rowsOf(t); rows(\"Hello there.\"); }"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/talk-reader.test.mjs",
+  "text": "try { const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\"); const p = await rowsOfFor(\"eng\"); rows = (t) => p.rowsOf(t); rows(\"Hello there.\"); }"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { rowsOfFor } from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { rowsOfFor } from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { priorsFor } from \"../../Zenodotus/native/the-fold/read-core.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { priorsFor } from \"../../Zenodotus/native/the-fold/read-core.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { mereologyBuilder } from \"../../Zenodotus/native/adapters/text/text-mereology.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { mereologyBuilder } from \"../../Zenodotus/native/adapters/text/text-mereology.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { referentsInOrder } from \"../../Zenodotus/native/adapters/text/referents-in-order.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { referentsInOrder } from \"../../Zenodotus/native/adapters/text/referents-in-order.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { proformsOfParse } from \"../../Zenodotus/native/adapters/text/gender-from-corpus.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { proformsOfParse } from \"../../Zenodotus/native/adapters/text/gender-from-corpus.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { classifyWord } from \"../../Zenodotus/native/adapters/text/wordclass.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread-lang.mjs",
+  "text": "import { classifyWord } from \"../../Zenodotus/native/adapters/text/wordclass.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { rowsOfFor } from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { rowsOfFor } from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { recordAct } from \"../../Zenodotus/native/the-fold/pharos-gate.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { recordAct } from \"../../Zenodotus/native/the-fold/pharos-gate.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import * as READING from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import * as READING from \"../../Zenodotus/native/reading.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { splitSentences } from \"../../Zenodotus/native/adapters/text/spans.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { priorsFor, abbreviationsFor } from \"../../Zenodotus/native/the-fold/read-core.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { priorsFor, abbreviationsFor } from \"../../Zenodotus/native/the-fold/read-core.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { mereologyBuilder } from \"../../Zenodotus/native/adapters/text/text-mereology.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { mereologyBuilder } from \"../../Zenodotus/native/adapters/text/text-mereology.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { referentsInOrder } from \"../../Zenodotus/native/adapters/text/referents-in-order.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { referentsInOrder } from \"../../Zenodotus/native/adapters/text/referents-in-order.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { proformsOfParse, featsOf } from \"../../Zenodotus/native/adapters/text/gender-from-corpus.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { proformsOfParse, featsOf } from \"../../Zenodotus/native/adapters/text/gender-from-corpus.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { classifyWord } from \"../../Zenodotus/native/adapters/text/wordclass.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { classifyWord } from \"../../Zenodotus/native/adapters/text/wordclass.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { loadNameGender, MIN_EVIDENCE } from \"../../Zenodotus/native/adapters/text/name-gender.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { loadNameGender, MIN_EVIDENCE } from \"../../Zenodotus/native/adapters/text/name-gender.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "const genderMod = await import(\"../../Zenodotus/native/adapters/text/gender-of-words.js\").catch(() => null);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "const genderMod = await import(\"../../Zenodotus/native/adapters/text/gender-of-words.js\").catch(() => null);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "import { quotesOf } from \"../../Zenodotus/native/adapters/text/speakers.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "import { quotesOf } from \"../../Zenodotus/native/adapters/text/speakers.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "const puzzleOrgan = await import(\"../../Zenodotus/native/organs/puzzle-reader.js\").catch(() => null);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "const puzzleOrgan = await import(\"../../Zenodotus/native/organs/puzzle-reader.js\").catch(() => null);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "const huntOrgan = await import(\"../../Zenodotus/native/organs/void-hunt.js\").catch(() => null), huntSources = await import(\"../../Zenodotus/native/organs/hunt-sources.js\").catch(() => null);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "const huntOrgan = await import(\"../../Zenodotus/native/organs/void-hunt.js\").catch(() => null), huntSources = await import(\"../../Zenodotus/native/organs/hunt-sources.js\").catch(() => null);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "const verbOrgan = await import(\"../../Zenodotus/native/organs/verb-equivalents.js\").catch(() => null), embedMod = await import(\"../../Zenodotus/native/adapters/text/embed-personhood.js\").catch(() => n"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "const verbOrgan = await import(\"../../Zenodotus/native/organs/verb-equivalents.js\").catch(() => null), embedMod = await import(\"../../Zenodotus/native/adapters/text/embed-personhood.js\").catch(() => n"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "const langid = await import(\"../../Zenodotus/native/the-fold/langid.mjs\").catch(() => null);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "const langid = await import(\"../../Zenodotus/native/the-fold/langid.mjs\").catch(() => null);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "const mathMod = await import(\"../../Zenodotus/native/the-fold/arithmetic.js\").catch(() => null);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "const mathMod = await import(\"../../Zenodotus/native/the-fold/arithmetic.js\").catch(() => null);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "const sibling = new URL(\"../../khora/node_modules/mathjs/lib/esm/index.js\", import.meta.url).href;"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "const sibling = new URL(\"../../khora/node_modules/mathjs/lib/esm/index.js\", import.meta.url).href;"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "const cut = await (CLAUSES ??= import(pathToFileURL(path.join(process.env.JANUS_HOME || path.join(import.meta.dirname, \"..\", \"..\", \"janus\"), \"native\", \"organs\", \"clauses.mjs\")).href));"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.mjs",
+  "text": "const cs = (await import(\"../../Zenodotus/native/adapters/text/grammar-ud.js\")).codecStatus(lang);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.mjs",
+  "text": "const cs = (await import(\"../../Zenodotus/native/adapters/text/grammar-ud.js\")).codecStatus(lang);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.test.mjs",
+  "text": "const prior = (await import(\"../../Zenodotus/native/adapters/text/gender-of-words.js\").catch(() => null))?.makeDefaultNameGenderPrior?.({}), HAVE = !!prior && !prior.missing;"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.test.mjs",
+  "text": "const prior = (await import(\"../../Zenodotus/native/adapters/text/gender-of-words.js\").catch(() => null))?.makeDefaultNameGenderPrior?.({}), HAVE = !!prior && !prior.missing;"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/thread.test.mjs",
+  "text": "const verbMod = await import(\"../../Zenodotus/native/organs/verb-equivalents.js\").catch(() => null), HAVE_VERB = !!verbMod?.standsIn, HAVE_NEAR = HAVE_VERB && !!verbMod?.DIALS?.nearMissSigma;"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/thread.test.mjs",
+  "text": "const verbMod = await import(\"../../Zenodotus/native/organs/verb-equivalents.js\").catch(() => null), HAVE_VERB = !!verbMod?.standsIn, HAVE_NEAR = HAVE_VERB && !!verbMod?.DIALS?.nearMissSigma;"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/translate.mjs",
+  "text": "const priors = () => (readers ??= Promise.all([import(\"../../Zenodotus/native/the-fold/read-core.mjs\"), import(\"../../Zenodotus/native/adapters/text/wordclass.js\")]).catch(() => null));"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/translate.mjs",
+  "text": "const priors = () => (readers ??= Promise.all([import(\"../../Zenodotus/native/the-fold/read-core.mjs\"), import(\"../../Zenodotus/native/adapters/text/wordclass.js\")]).catch(() => null));"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/variants.mjs",
+  "text": "import { definitionOf } from \"../../Zenodotus/native/adapters/text/wiktionary-definition.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/variants.mjs",
+  "text": "import { definitionOf } from \"../../Zenodotus/native/adapters/text/wiktionary-definition.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/variants.test.mjs",
+  "text": "const { definitionOf } = await import(\"../../Zenodotus/native/adapters/text/wiktionary-definition.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/variants.test.mjs",
+  "text": "const { definitionOf } = await import(\"../../Zenodotus/native/adapters/text/wiktionary-definition.mjs\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/what-is.test.mjs",
+  "text": "const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/what-is.test.mjs",
+  "text": "const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\");"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/when-ask.mjs",
+  "text": "import { wordsToNumber } from \"../../Zenodotus/native/adapters/text/numeral-words.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/when-ask.mjs",
+  "text": "import { wordsToNumber } from \"../../Zenodotus/native/adapters/text/numeral-words.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/when-ask.test.mjs",
+  "text": "const reading = await import(\"../../Zenodotus/native/reading.js\").catch(() => null);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/when-ask.test.mjs",
+  "text": "const reading = await import(\"../../Zenodotus/native/reading.js\").catch(() => null);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/when-world.mjs",
+  "text": "import { priorJson } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/when-world.mjs",
+  "text": "import { priorJson } from \"../../Zenodotus/native/the-fold/prior-source.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/when-world.test.mjs",
+  "text": "const reading = await import(\"../../Zenodotus/native/reading.js\").catch(() => null);"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/when-world.test.mjs",
+  "text": "const reading = await import(\"../../Zenodotus/native/reading.js\").catch(() => null);"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/where.test.mjs",
+  "text": "test(\"the projection rebuilt from the log is the one the conversation applied as it went\", { skip: !fs.existsSync(process.env.PHAROS_HOME ?? new URL(\"../../pharos\", import.meta.url)) }, async () => {"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/where.test.mjs",
+  "text": "test(\"the projection rebuilt from the log is the one the conversation applied as it went\", { skip: !fs.existsSync(process.env.PHAROS_HOME ?? new URL(\"../../pharos\", import.meta.url)) }, async () => {"
+ },
+ {
+  "rule": "escape",
+  "file": "chat/yesno-reader.test.mjs",
+  "text": "const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\"), { referentsInOrder } = await import(\"../../Zenodotus/native/adapters/text/referents-in-order.mjs\"), { yesNoReply } = await impo"
+ },
+ {
+  "rule": "sibling",
+  "file": "chat/yesno-reader.test.mjs",
+  "text": "const { rowsOfFor } = await import(\"../../Zenodotus/native/reading.js\"), { referentsInOrder } = await import(\"../../Zenodotus/native/adapters/text/referents-in-order.mjs\"), { yesNoReply } = await impo"
+ },
+ {
+  "rule": "escape",
+  "file": "constitutive-cycle.mjs",
+  "text": "import { reasoningAt, reasoningRound } from '../janus/native/organs/reasoning-spiral.js';"
+ },
+ {
+  "rule": "sibling",
+  "file": "constitutive-cycle.mjs",
+  "text": "import { reasoningAt, reasoningRound } from '../janus/native/organs/reasoning-spiral.js';"
+ },
+ {
+  "rule": "escape",
+  "file": "constitutive-cycle.mjs",
+  "text": "import { reviseArtifact } from '../penelope/organs/generation/spiral-revision.mjs';"
+ },
+ {
+  "rule": "sibling",
+  "file": "constitutive-cycle.mjs",
+  "text": "import { reviseArtifact } from '../penelope/organs/generation/spiral-revision.mjs';"
+ },
+ {
+  "rule": "escape",
+  "file": "constitutive-cycle.test.mjs",
+  "text": "const {appendReasoning}=await import('../janus/native/organs/reasoning-spiral.js');"
+ },
+ {
+  "rule": "sibling",
+  "file": "constitutive-cycle.test.mjs",
+  "text": "const {appendReasoning}=await import('../janus/native/organs/reasoning-spiral.js');"
+ },
+ {
+  "rule": "escape",
+  "file": "essay-seam.mjs",
+  "text": "import { locateSentences } from '../khora/native/the-fold/source-address.mjs';"
+ },
+ {
+  "rule": "sibling",
+  "file": "essay-seam.mjs",
+  "text": "import { locateSentences } from '../khora/native/the-fold/source-address.mjs';"
+ },
+ {
+  "rule": "escape",
+  "file": "essay-seam.mjs",
+  "text": "import { NEGATION_WORDS, SUBJECT_PRONOUNS, AUXILIARY_VERBS } from '../khora/native/adapters/text/priors.js';"
+ },
+ {
+  "rule": "sibling",
+  "file": "essay-seam.mjs",
+  "text": "import { NEGATION_WORDS, SUBJECT_PRONOUNS, AUXILIARY_VERBS } from '../khora/native/adapters/text/priors.js';"
+ },
+ {
+  "rule": "escape",
+  "file": "essay-seam.mjs",
+  "text": "export { locateSentences } from '../khora/native/the-fold/source-address.mjs';"
+ },
+ {
+  "rule": "sibling",
+  "file": "essay-seam.mjs",
+  "text": "export { locateSentences } from '../khora/native/the-fold/source-address.mjs';"
+ },
+ {
+  "rule": "absolute",
+  "file": "essay-seam.test.mjs",
+  "text": "const sourceId='fold:essay-source';const secret='/Users/example/private-novel.txt';"
+ },
+ {
+  "rule": "sibling",
+  "file": "eval/ants/c3/score-tokens.mjs",
+  "text": "const { numberSet, parseWordNumber, WORD_NUM_RE } = await import(\"/Users/mlacy/Documents/3.0/khora/native/organs/grounding.js\");"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/ants/c3/score-tokens.mjs",
+  "text": "const { numberSet, parseWordNumber, WORD_NUM_RE } = await import(\"/Users/mlacy/Documents/3.0/khora/native/organs/grounding.js\");"
+ },
+ {
+  "rule": "escape",
+  "file": "eval/ants/counsel-eval.mjs",
+  "text": "const WORLD = path.resolve(ROOT, \"..\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "eval/ants/e1/run.mjs",
+  "text": "import { parseBrave, braveHasResults, UA as UA_ } from \"/Users/mlacy/Documents/3.0/heimdall/src/websearch.js\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/ants/e1/run.mjs",
+  "text": "import { parseBrave, braveHasResults, UA as UA_ } from \"/Users/mlacy/Documents/3.0/heimdall/src/websearch.js\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/ants/e2/patched/fold-chat-g.js",
+  "text": "cwd.type = \"text\"; cwd.value = existing?.cwd || \"\"; cwd.placeholder = \"/Users/you/Documents/your-project\"; cwd.autocomplete = \"off\"; cwd.spellcheck = false;"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/ants/e2/patched/fold-chat.js",
+  "text": "cwd.type = \"text\"; cwd.value = existing?.cwd || \"\"; cwd.placeholder = \"/Users/you/Documents/your-project\"; cwd.autocomplete = \"off\"; cwd.spellcheck = false;"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/ants/falsify-checks/f2/_pv.gen.mjs",
+  "text": "import { AUXILIARY_VERBS, DEFINITE_DETERMINERS, INDEFINITE_DETERMINERS, CLAUSE_COORDINATORS } from \"file:///Users/mlacy/the-fold-subject/vendor/khora/native/adapters/text/priors.js\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/ants/falsify-checks/f2/_pv.gen.mjs",
+  "text": "import { attribute } from \"file:///Users/mlacy/the-fold-subject/fold-chat-ground.js\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/ants/falsify-checks/f2/_pv.gen.mjs",
+  "text": "import { salientSentences } from \"file:///Users/mlacy/the-fold-subject/fold-chat-present.js\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/creole/battery.mjs",
+  "text": "const D = process.env.CREOLEVAL_DIR || \"/Users/mlacy/Documents/3.0/live_priors-latest/11-multi-language/dialects-pidgins-creoles/creoleval/\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/creole/id-heldout.mjs",
+  "text": "const D = \"/Users/mlacy/Documents/3.0/live_priors-latest/11-multi-language/dialects-pidgins-creoles/creoleval\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/creole/langid-build.mjs",
+  "text": "export const ROOT = process.env.CREOLE_CORPUS_ROOT || \"/Users/mlacy/Documents/3.0/live_priors-latest\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "eval/creole/langid-build.mjs",
+  "text": "export const JANUS = process.env.CREOLE_JANUS_PRIORS || \"/Users/mlacy/Documents/3.0/janus/priors\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/creole/langid-build.mjs",
+  "text": "export const JANUS = process.env.CREOLE_JANUS_PRIORS || \"/Users/mlacy/Documents/3.0/janus/priors\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/creole/langid-heldout-after.mjs",
+  "text": "const D = \"/Users/mlacy/Documents/3.0/live_priors-latest/11-multi-language/dialects-pidgins-creoles/creoleval\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/creole/pos-projection-run.mjs",
+  "text": "const ROOT = process.env.FOLD_3_0 ?? \"/Users/mlacy/Documents/3.0\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/creole/salience-measure.mjs",
+  "text": "const CREOLEVAL = \"/Users/mlacy/Documents/3.0/live_priors-latest/11-multi-language/dialects-pidgins-creoles/creoleval\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "eval/creole/salience-measure.mjs",
+  "text": "const PACKS = \"/Users/mlacy/Documents/3.0/janus/priors\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/creole/salience-measure.mjs",
+  "text": "const PACKS = \"/Users/mlacy/Documents/3.0/janus/priors\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/gate/coder-gate.mjs",
+  "text": "const ROOT = \"/Users/mlacy/Documents/3.0\";"
+ },
+ {
+  "rule": "escape",
+  "file": "eval/langid/score.mjs",
+  "text": "const { detectLanguage } = await import(pathToFileURL(path.resolve(ROOT, \"..\", \"khora\", \"native\", \"the-fold\", \"language-grammar.js\")).href);"
+ },
+ {
+  "rule": "sibling",
+  "file": "eval/langid/score.mjs",
+  "text": "const { detectLanguage } = await import(pathToFileURL(path.resolve(ROOT, \"..\", \"khora\", \"native\", \"the-fold\", \"language-grammar.js\")).href);"
+ },
+ {
+  "rule": "sibling",
+  "file": "eval/langid/udhr-falsify.mjs",
+  "text": "const CORPUS = process.env.UDHR_CORPUS || \"/Users/mlacy/Documents/3.0/Zenodotus/06-government-legal/un-udhr\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/langid/udhr-falsify.mjs",
+  "text": "const CORPUS = process.env.UDHR_CORPUS || \"/Users/mlacy/Documents/3.0/Zenodotus/06-government-legal/un-udhr\";"
+ },
+ {
+  "rule": "escape",
+  "file": "eval/learnedpatterns/diagnose.mjs",
+  "text": "const H = JSON.parse(fs.readFileSync(path.resolve(process.argv[2] || path.join(HERE, \"../../../learnedpatterns-cache/harvest.json\")), \"utf8\"));"
+ },
+ {
+  "rule": "escape",
+  "file": "eval/learnedpatterns/harvest.mjs",
+  "text": "const CACHE = path.resolve(process.argv[2] || path.join(ROOT, \"../learnedpatterns-cache\"));"
+ },
+ {
+  "rule": "escape",
+  "file": "eval/learnedpatterns/learn.mjs",
+  "text": "const file = path.resolve(process.argv[2] || path.join(HERE, \"../../../learnedpatterns-cache/harvest.json\"));"
+ },
+ {
+  "rule": "escape",
+  "file": "eval/voice/run.mjs",
+  "text": "const WORLD = path.resolve(ROOT, \"..\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "eval/void/ewt.mjs",
+  "text": "const DIR = \"/Users/mlacy/Documents/3.0/khora/native/eval/fixtures/ud-english-ewt\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/void/ewt.mjs",
+  "text": "const DIR = \"/Users/mlacy/Documents/3.0/khora/native/eval/fixtures/ud-english-ewt\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/void/probe-wikidata.mjs",
+  "text": "const R = \"/Users/mlacy/Documents/3.0/the-fold-void/\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "eval/void/run-intl.mjs",
+  "text": "const PRIORS = \"/Users/mlacy/Documents/3.0/janus/priors\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/void/run-intl.mjs",
+  "text": "const PRIORS = \"/Users/mlacy/Documents/3.0/janus/priors\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/void/run.mjs",
+  "text": "const KP = \"/Users/mlacy/Documents/3.0/khora-main-readclause/native/\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "eval/void/run.mjs",
+  "text": "const { engineRelationsFor } = await import(\"/Users/mlacy/Documents/3.0/khora-terrain-induction/native/the-fold/reader-bundle.js\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "eval/void/run.mjs",
+  "text": "const MORPH = (() => { try { const p = morphologyFromPrior(JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), \"../../../janus/priors/morphology-eng.json\"), \"utf8\"))); r"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/compose.mjs",
+  "text": "import { lcg } from \"../../../khora/native/kernel/continuation.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/compose.mjs",
+  "text": "import { lcg } from \"../../../khora/native/kernel/continuation.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/compose.mjs",
+  "text": "import { loadManifest } from \"../../../penelope/organs/pythia.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/compose.mjs",
+  "text": "import { loadManifest } from \"../../../penelope/organs/pythia.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/compose.mjs",
+  "text": "const corpus = String(arg(\"corpus\", \"/Users/mlacy/Documents/3.0/Zenodotus/01-literature-books/gutenberg/pg345_Dracula.txt\"));"
+ },
+ {
+  "rule": "absolute",
+  "file": "experiments/mind-wandering/compose.mjs",
+  "text": "const corpus = String(arg(\"corpus\", \"/Users/mlacy/Documents/3.0/Zenodotus/01-literature-books/gutenberg/pg345_Dracula.txt\"));"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/concepts.mjs",
+  "text": "export const DEFAULT_CONCEPTICON = \"/Users/mlacy/Documents/3.0/Zenodotus/11-multi-language/concepticon\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "experiments/mind-wandering/concepts.mjs",
+  "text": "export const DEFAULT_CONCEPTICON = \"/Users/mlacy/Documents/3.0/Zenodotus/11-multi-language/concepticon\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/concepts.mjs",
+  "text": "const { loadManifest } = await import(\"../../../penelope/organs/pythia.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/concepts.mjs",
+  "text": "const { loadManifest } = await import(\"../../../penelope/organs/pythia.mjs\");"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/holograph.mjs",
+  "text": "import { g as gGrk, G as GGrk } from \"../../../khora/native/eval/the-fold/scene/translate.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/holograph.mjs",
+  "text": "import { g as gGrk, G as GGrk } from \"../../../khora/native/eval/the-fold/scene/translate.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/holograph.mjs",
+  "text": "import { g as gSan, G as GSan } from \"../../../khora/native/eval/the-fold/scene/translate-san.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/holograph.mjs",
+  "text": "import { g as gSan, G as GSan } from \"../../../khora/native/eval/the-fold/scene/translate-san.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/holograph.mjs",
+  "text": "export const DEFAULT_HOLOGRAPH = \"/Users/mlacy/Documents/3.0/khora/native/eval/the-fold/scene/eot-odyssey-150000.json\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "experiments/mind-wandering/holograph.mjs",
+  "text": "export const DEFAULT_HOLOGRAPH = \"/Users/mlacy/Documents/3.0/khora/native/eval/the-fold/scene/eot-odyssey-150000.json\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/holograph.mjs",
+  "text": "const { loadManifest } = await import(\"../../../penelope/organs/pythia.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/holograph.mjs",
+  "text": "const { loadManifest } = await import(\"../../../penelope/organs/pythia.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/homeric-witness.mjs",
+  "text": "export const HOMER_PATH = \"/Users/mlacy/Documents/3.0/Zenodotus/11-multi-language/greek-originals/homer-odyssey.txt\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "experiments/mind-wandering/homeric-witness.mjs",
+  "text": "export const HOMER_PATH = \"/Users/mlacy/Documents/3.0/Zenodotus/11-multi-language/greek-originals/homer-odyssey.txt\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/janus.mjs",
+  "text": "import { claimFromTriple, caselessIdentity } from \"../../../khora/native/kernel/gfp-claim.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/janus.mjs",
+  "text": "import { claimFromTriple, caselessIdentity } from \"../../../khora/native/kernel/gfp-claim.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/janus.mjs",
+  "text": "import { lintGfp, falsifyGfp } from \"../../../khora/native/organs/reasoning-lint.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/janus.mjs",
+  "text": "import { lintGfp, falsifyGfp } from \"../../../khora/native/organs/reasoning-lint.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/penelope.mjs",
+  "text": "import { loadManifest, loadVoice, loadRole } from \"../../../penelope/organs/pythia.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/penelope.mjs",
+  "text": "import { loadManifest, loadVoice, loadRole } from \"../../../penelope/organs/pythia.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/penelope.mjs",
+  "text": "import { scentOf } from \"../../../penelope/organs/stigmergy.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/penelope.mjs",
+  "text": "import { scentOf } from \"../../../penelope/organs/stigmergy.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/penelope.mjs",
+  "text": "import { verifyQuotes } from \"../../../khora/native/organs/quotes.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/penelope.mjs",
+  "text": "import { verifyQuotes } from \"../../../khora/native/organs/quotes.js\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/penelope.test.mjs",
+  "text": "import { loadManifest } from \"../../../penelope/organs/pythia.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/penelope.test.mjs",
+  "text": "import { loadManifest } from \"../../../penelope/organs/pythia.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/mind-wandering/wander.mjs",
+  "text": "import { sedimentPrior, predictNext, scorePrequential, lcg } from \"../../../khora/native/kernel/continuation.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/wander.mjs",
+  "text": "import { sedimentPrior, predictNext, scorePrequential, lcg } from \"../../../khora/native/kernel/continuation.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/mind-wandering/wander.mjs",
+  "text": "export const DEFAULT_CORPUS = \"/Users/mlacy/Documents/3.0/Zenodotus/01-literature-books/gutenberg/pg345_Dracula.txt\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "experiments/mind-wandering/wander.mjs",
+  "text": "export const DEFAULT_CORPUS = \"/Users/mlacy/Documents/3.0/Zenodotus/01-literature-books/gutenberg/pg345_Dracula.txt\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/specimen-assembly/lib/assemble-page.mjs",
+  "text": "import { tokens } from \"../../../../penelope/organs/html-snip.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/specimen-assembly/lib/assemble-page.mjs",
+  "text": "import { tokens } from \"../../../../penelope/organs/html-snip.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/specimen-assembly/lib/pagesub.mjs",
+  "text": "import { tokens, span } from \"../../../../penelope/organs/html-snip.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/specimen-assembly/lib/pagesub.mjs",
+  "text": "import { tokens, span } from \"../../../../penelope/organs/html-snip.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "experiments/specimen-assembly/lib/pagesub.mjs",
+  "text": "import { cssBlocks } from \"../../../../khora/native/organs/part-source.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "experiments/specimen-assembly/lib/pagesub.mjs",
+  "text": "import { cssBlocks } from \"../../../../khora/native/organs/part-source.js\";"
+ },
+ {
+  "rule": "url",
+  "file": "fold-chat-book.js",
+  "text": "url: \"https://raw.githubusercontent.com/scores-patch-points/Zenodotus/main/11-multi-language/war-and-peace/en/pg2600_War_and_Peace_Tolstoy_Maude.txt\","
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat-bookfold.test.mjs",
+  "text": "const file = \"/Users/mlacy/Documents/3.0/pg2600.txt\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat-bookscenes.test.mjs",
+  "text": "const FILE = \"/Users/mlacy/Documents/3.0/pg2600.txt\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat-client.test.mjs",
+  "text": "await code(\"edit it\", { base: \"http://x:8790\", fetchImpl, cwd: \"/Users/me/proj\" });"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat-client.test.mjs",
+  "text": "assert.equal(codeBody.cwd, \"/Users/me/proj\");"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat-client.test.mjs",
+  "text": "const taint = createTaint().add(\"Eleanor Voss\", \"local-read\").add(\"/Users/mlacy/clinic\", \"folder path\");"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat-deid.test.mjs",
+  "text": "const taint = taintOf([\"Eleanor Voss\", \"local-read\"], [\"/Users/mlacy/Documents/clinic\", \"folder path\"], [\"intake_form.csv\", \"filename\"]);"
+ },
+ {
+  "rule": "sibling",
+  "file": "fold-chat-eot.test.mjs",
+  "text": "const PENELOPE = \"/Users/mlacy/Documents/3.0/penelope/organs/generation/provenance.mjs\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat-eot.test.mjs",
+  "text": "const PENELOPE = \"/Users/mlacy/Documents/3.0/penelope/organs/generation/provenance.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "fold-chat-foundation.test.mjs",
+  "text": "const CORPUS = \"/Users/mlacy/Documents/3.0/Zenodotus\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat-foundation.test.mjs",
+  "text": "const CORPUS = \"/Users/mlacy/Documents/3.0/Zenodotus\";"
+ },
+ {
+  "rule": "escape",
+  "file": "fold-chat-hosted.test.mjs",
+  "text": "const bridgeSrc = join(here, \"..\", \"heimdall\", \"src\", \"bridge-server.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "fold-chat-hosted.test.mjs",
+  "text": "const bridgeSrc = join(here, \"..\", \"heimdall\", \"src\", \"bridge-server.mjs\");"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat-monitor.test.mjs",
+  "text": "const taint = createTaint(); taint.add(\"/Users/eleanor/cases\", \"folder path\");"
+ },
+ {
+  "rule": "escape",
+  "file": "fold-chat-scope.test.mjs",
+  "text": "\"tests/money.test.js\": \"import { fmtMoney } from '../src/money.js';\\n\","
+ },
+ {
+  "rule": "escape",
+  "file": "fold-chat-voiceshost.mjs",
+  "text": "export function createVoicesHost({ root = HERE, world = path.resolve(HERE, \"..\"), readFile = (p) => fs.readFileSync(p), exists = (p) => fs.existsSync(p) } = {}) {"
+ },
+ {
+  "rule": "escape",
+  "file": "fold-chat-webllm.test.mjs",
+  "text": "const dir = new URL(\"../heimdall/src/\", import.meta.url);"
+ },
+ {
+  "rule": "sibling",
+  "file": "fold-chat-webllm.test.mjs",
+  "text": "const dir = new URL(\"../heimdall/src/\", import.meta.url);"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-chat.js",
+  "text": "cwd.type = \"text\"; cwd.value = existing?.cwd || \"\"; cwd.placeholder = \"/Users/you/Documents/your-project\"; cwd.autocomplete = \"off\"; cwd.spellcheck = false;"
+ },
+ {
+  "rule": "escape",
+  "file": "fold-e2e-essay.mjs",
+  "text": "import { readEnglish } from \"../khora/native/eval/the-fold/scene/reader-en.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "fold-e2e-essay.mjs",
+  "text": "import { readEnglish } from \"../khora/native/eval/the-fold/scene/reader-en.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "fold-e2e-essay.mjs",
+  "text": "import { replaceCitesUtf8, snipSentenceUtf8 } from \"../penelope/organs/verified-byte-snips.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "fold-e2e-essay.mjs",
+  "text": "import { replaceCitesUtf8, snipSentenceUtf8 } from \"../penelope/organs/verified-byte-snips.mjs\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-e2e-essay.mjs",
+  "text": "export const DEFAULT_SOURCE = \"/Users/mlacy/Documents/3.0/pg2600.txt\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-e2e-frontier.mjs",
+  "text": "const taint = createTaint(); taint.add(\"/Users/eleanor/cases/kettering-clinic\", \"folder path\");"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-e2e-frontier.mjs",
+  "text": "const SHAPES = { \"SSN\": \"123-45-6789\", \"private IP\": \"192.168.4.77\", \"password value\": \"hunter2-hunter2\", \"titled name\": \"Okafor\", \"internal host\": \"build01.corp\", \"home-path user\": \"/Users/mkowalski/"
+ },
+ {
+  "rule": "escape",
+  "file": "fold-experiment.mjs",
+  "text": "import { readEnglish } from \"../khora/native/eval/the-fold/scene/reader-en.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "fold-experiment.mjs",
+  "text": "import { readEnglish } from \"../khora/native/eval/the-fold/scene/reader-en.mjs\";"
+ },
+ {
+  "rule": "escape",
+  "file": "fold-experiment.mjs",
+  "text": "import { replaceCitesUtf8, snipSentenceUtf8 } from \"../penelope/organs/verified-byte-snips.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "fold-experiment.mjs",
+  "text": "import { replaceCitesUtf8, snipSentenceUtf8 } from \"../penelope/organs/verified-byte-snips.mjs\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-experiment.mjs",
+  "text": "const SOURCE = (() => { const i = process.argv.indexOf(\"--source\"); return i >= 0 ? process.argv[i + 1] : \"/Users/mlacy/Documents/3.0/pg2600.txt\"; })();"
+ },
+ {
+  "rule": "absolute",
+  "file": "fold-experiment.test.mjs",
+  "text": "const SOURCE = \"/Users/mlacy/Documents/3.0/pg2600.txt\";"
+ },
+ {
+  "rule": "escape",
+  "file": "fold-extension.test.mjs",
+  "text": "const src = `import a from \"./a.js\"; import { b } from './b.js'; import * as c from \"../c.js\"; import \"./side.js\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "frontier/runs/chain.sh",
+  "text": "cd \"/Users/mlacy/Documents/claude code/eo-frontier/the-fold\""
+ },
+ {
+  "rule": "escape",
+  "file": "mechanical-telling.test.mjs",
+  "text": "import { measure } from \"../mechanical-telling.mjs\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "mechanical-telling.test.mjs",
+  "text": "const SOURCE = \"/Users/mlacy/Documents/3.0/pg2600.txt\";"
+ },
+ {
+  "rule": "escape",
+  "file": "prove-upstream.test.mjs",
+  "text": "import { readEnglish } from \"../khora/native/eval/the-fold/scene/reader-en.mjs\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "prove-upstream.test.mjs",
+  "text": "import { readEnglish } from \"../khora/native/eval/the-fold/scene/reader-en.mjs\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "prove-upstream.test.mjs",
+  "text": "const SOURCE = \"/Users/mlacy/Documents/3.0/pg2600.txt\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/archon-coverage.mjs",
+  "text": "const ROOT = \"/Users/mlacy/Documents/3.0\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/archon-dossier-check.mjs",
+  "text": "const ROOT = \"/Users/mlacy/Documents/3.0\", DIR = \"docs/archons/dossier\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "scripts/archon-dossiers-export.mjs",
+  "text": "const OUT = \"/Users/mlacy/Documents/3.0/khora/native/organs/archon-dossiers.js\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/archon-dossiers-export.mjs",
+  "text": "const OUT = \"/Users/mlacy/Documents/3.0/khora/native/organs/archon-dossiers.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "scripts/build-foundation-index.mjs",
+  "text": "const KHORA = opt(\"--khora\", \"/Users/mlacy/Documents/3.0/khora/native/the-fold\");"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/build-foundation-index.mjs",
+  "text": "const KHORA = opt(\"--khora\", \"/Users/mlacy/Documents/3.0/khora/native/the-fold\");"
+ },
+ {
+  "rule": "escape",
+  "file": "scripts/build-function-words.mjs",
+  "text": "const SRC = path.resolve(arg(\"--src\", path.join(HERE, \"..\", \"..\", \"khora\")));"
+ },
+ {
+  "rule": "escape",
+  "file": "scripts/build-lang-priors.mjs",
+  "text": "const SRC = path.resolve(arg(\"--src\", path.join(HERE, \"..\", \"..\", \"khora\")));"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/build-lemma-table.mjs",
+  "text": "const CONLLU = process.argv[2] || \"/Users/mlacy/Documents/3.0/eoreader7-latest/native/eval/fixtures/ud-english-pud/en_pud-ud-test.conllu\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "scripts/build-lemma-table.mjs",
+  "text": "const POS = process.argv[3] || \"/Users/mlacy/Documents/3.0/janus/priors/pos-eng.json\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/build-lemma-table.mjs",
+  "text": "const POS = process.argv[3] || \"/Users/mlacy/Documents/3.0/janus/priors/pos-eng.json\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/build-salience-prior.mjs",
+  "text": "const DEFAULT_PRIOR = \"/Users/mlacy/Documents/3.0/live_priors-latest/derived-priors/pos-priors/pos-prior-en.json\";"
+ },
+ {
+  "rule": "escape",
+  "file": "scripts/build-udhr-priors.mjs",
+  "text": "const CORPUS = path.resolve(arg(\"--corpus\", path.join(HERE, \"..\", \"..\", \"Zenodotus\", \"06-government-legal\", \"un-udhr\")));"
+ },
+ {
+  "rule": "sibling",
+  "file": "scripts/build-work-cards.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/build-work-cards.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "scripts/build-work-cards.mjs",
+  "text": "const LOG = \"/Users/mlacy/Documents/3.0/khora/native/eval/the-fold/scene/republic-minds.log.jsonl\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/build-work-cards.mjs",
+  "text": "const LOG = \"/Users/mlacy/Documents/3.0/khora/native/eval/the-fold/scene/republic-minds.log.jsonl\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/fold-narrate.mjs",
+  "text": "const FILE = process.argv[2] || \"/Users/mlacy/Documents/3.0/pg2600.txt\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/fold-narrate.mjs",
+  "text": "const OUT = process.env.OUT || \"/Users/mlacy/Documents/3.0\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/gen-anaphora-classes.mjs",
+  "text": "const UD = opt(\"--ud\", \"/Users/mlacy/Documents/data/ud\"), OUT = new URL(\"../fold-chat-anaphora-classes.js\", import.meta.url);"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/gen-pronoun-classes.mjs",
+  "text": "const UD = opt(\"--ud\", \"/Users/mlacy/Documents/data/ud\"), OUT = new URL(\"../fold-chat-pronouns.js\", import.meta.url);"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/gen-pronoun-fixture.mjs",
+  "text": "const UD = opt(\"--ud\", \"/Users/mlacy/Documents/data/ud\"), PER = Number(opt(\"--per\", 30)), OUT = new URL(\"../eval/pronoun/ud-fixture.json\", import.meta.url);"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/gen-pronoun-gender.mjs",
+  "text": "const UD = opt(\"--ud\", \"/Users/mlacy/Documents/data/ud\"), OUT = new URL(\"../fold-chat-pronoun-gender.js\", import.meta.url);"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/sealwall/test/attack.mjs",
+  "text": "'path with username (not root)': { messages: [{ role: 'user', content: '/home/jdoe/projects/acme/secret.txt' }] },"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/sealwall/test/attack.mjs",
+  "text": "await post({ messages: [{ role: 'user', content: 'x' }] }, { 'x-er7-workspace': '/Users/jdoe/code/acme/secret-client-acme', 'x-user-email': EMAIL, 'x-forwarded-for': '203.0.113.9' });"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/sealwall/test/wall.test.mjs",
+  "text": "const wall = new Wall({ vault, nouns: new NounSealer({ lexiconPath: join(home, 'lex.json'), roots: ['/Users/jdoe/code/acme'] }) });"
+ },
+ {
+  "rule": "absolute",
+  "file": "scripts/sealwall/test/wall.test.mjs",
+  "text": "await fetch(`http://127.0.0.1:${px.address().port}/u/t/v1/x`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-opencode-session': 'ses_abc123', 'x-opencode-request': 'req_9', 'x-er7"
+ },
+ {
+  "rule": "sibling",
+  "file": "scripts/vendor-janus.mjs",
+  "text": "const SRC = path.resolve(arg(\"--src\", path.join(ROOT, \"..\", \"janus\", \"native\", \"organs\", \"identity\")));"
+ },
+ {
+  "rule": "escape",
+  "file": "scripts/vendor-khora.mjs",
+  "text": "const SRC = path.resolve(arg(\"--src\", path.join(ROOT, \"..\", \"khora\")));"
+ },
+ {
+  "rule": "escape",
+  "file": "scripts/vendor-khora.mjs",
+  "text": "const JANUS = path.resolve(arg(\"--janus\", path.join(ROOT, \"..\", \"janus\")));"
+ },
+ {
+  "rule": "escape",
+  "file": "server.mjs",
+  "text": "if (!o) return path.resolve(HERE, \"..\", \"heimdall\", \"src\", \"embed.js\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "server.mjs",
+  "text": "if (!o) return path.resolve(HERE, \"..\", \"heimdall\", \"src\", \"embed.js\");"
+ },
+ {
+  "rule": "escape",
+  "file": "server.mjs",
+  "text": "const { readEnglish } = await import(\"../khora/native/eval/the-fold/scene/reader-en.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "server.mjs",
+  "text": "const { readEnglish } = await import(\"../khora/native/eval/the-fold/scene/reader-en.mjs\");"
+ },
+ {
+  "rule": "escape",
+  "file": "server.mjs",
+  "text": "const { readEnglish } = await import(\"../khora/native/eval/the-fold/scene/reader-en.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "server.mjs",
+  "text": "const { readEnglish } = await import(\"../khora/native/eval/the-fold/scene/reader-en.mjs\");"
+ },
+ {
+  "rule": "escape",
+  "file": "server.mjs",
+  "text": "const { induceKinds } = await import(\"../janus/native/organs/kind-induction.js\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "server.mjs",
+  "text": "const { induceKinds } = await import(\"../janus/native/organs/kind-induction.js\");"
+ },
+ {
+  "rule": "escape",
+  "file": "server.mjs",
+  "text": "const { replaceCitesUtf8, snipSentenceUtf8 } = await import(\"../penelope/organs/verified-byte-snips.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "server.mjs",
+  "text": "const { replaceCitesUtf8, snipSentenceUtf8 } = await import(\"../penelope/organs/verified-byte-snips.mjs\");"
+ },
+ {
+  "rule": "escape",
+  "file": "server.mjs",
+  "text": "const { readEnglish } = await import(\"../khora/native/eval/the-fold/scene/reader-en.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "server.mjs",
+  "text": "const { readEnglish } = await import(\"../khora/native/eval/the-fold/scene/reader-en.mjs\");"
+ },
+ {
+  "rule": "escape",
+  "file": "server.mjs",
+  "text": "const runner = await import(\"../khora/native/organs/school-runner.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "server.mjs",
+  "text": "const runner = await import(\"../khora/native/organs/school-runner.mjs\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "server.test.mjs",
+  "text": "assert.ok(heimdallEmbedPath({}).endsWith(path.join(\"heimdall\", \"src\", \"embed.js\")));"
+ },
+ {
+  "rule": "escape",
+  "file": "telling.mjs",
+  "text": "import { createLemmatizer } from \"../khora/native/adapters/text/morphology.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "telling.mjs",
+  "text": "import { createLemmatizer } from \"../khora/native/adapters/text/morphology.js\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "telling.mjs",
+  "text": "const prior = JSON.parse(fs.readFileSync(\"/Users/mlacy/Documents/3.0/janus/priors/morphology-eng.json\", \"utf8\"));"
+ },
+ {
+  "rule": "absolute",
+  "file": "telling.mjs",
+  "text": "const prior = JSON.parse(fs.readFileSync(\"/Users/mlacy/Documents/3.0/janus/priors/morphology-eng.json\", \"utf8\"));"
+ },
+ {
+  "rule": "sibling",
+  "file": "vendor/khora/native/the-fold/prior-source.mjs",
+  "text": "const janus = path.join(root, \"janus\", \"priors\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "work-card.distance.test.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "work-card.distance.test.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "work-card.meta-detect.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "work-card.meta-detect.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "work-card.model-benefit.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "work-card.model-benefit.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ },
+ {
+  "rule": "sibling",
+  "file": "work-card.test.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ },
+ {
+  "rule": "absolute",
+  "file": "work-card.test.mjs",
+  "text": "const ZEN = \"/Users/mlacy/Documents/3.0/Zenodotus/\";"
+ }
+]
