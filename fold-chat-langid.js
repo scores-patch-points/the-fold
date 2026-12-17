@@ -126,11 +126,14 @@ function groupOf(script, tier = "core") {
 /** Decode [[key, prior], …] into one scoring group (null when empty). The creole tier decodes core + creole priors with it too. */
 export function decodeGroup(entries, fwTop = DECLARED.fwTop) {
   const g = { codes: [], keys: [], wf: [], gf: [], words: new Map(), grams: new Map(), fw: [] };
+  // A WORD NOBODY HAS SEEN COSTS EVERY CANDIDATE THE SAME. Each prior's own floor comes from the size of its treebank, so left per language it is cheaper for a small corpus not to know a word, and a
+  // language is rewarded for having been studied less: "When did Einstein die?" was Afrikaans, which lists "die" and neither "when" nor "did". The group's one floor is its lowest.
+  const floor = entries.length ? Math.min(...entries.map(([, p]) => -p.wf / 10)) : 0;
   for (const [key2, p] of entries) {
     const i = g.codes.length;
-    g.codes.push(key2.split("#")[0]); g.keys.push(key2); g.wf.push(-p.wf / 10); g.gf.push(-p.gf / 10);
+    g.codes.push(key2.split("#")[0]); g.keys.push(key2); g.wf.push(floor); g.gf.push(-p.gf / 10);
     g.fw.push(new Set(p.fw.split(" ").slice(0, fwTop)));
-    for (const e of p.w.split(",")) { const k2 = e.lastIndexOf(":"); const w = e.slice(0, k2), q = +e.slice(k2 + 1); let a = g.words.get(w); if (!a) g.words.set(w, (a = [])); a.push(i, -q / 10 + p.wf / 10); }
+    for (const e of p.w.split(",")) { const k2 = e.lastIndexOf(":"); const w = e.slice(0, k2), q = +e.slice(k2 + 1); let a = g.words.get(w); if (!a) g.words.set(w, (a = [])); a.push(i, -q / 10 - floor); }
     for (const e of p.g.split(",")) { const k = e.lastIndexOf(":"); const w = e.slice(0, k), q = +e.slice(k + 1); let a = g.grams.get(w); if (!a) g.grams.set(w, (a = [])); a.push(i, -q / 10 + p.gf / 10); }
   }
   return g.codes.length ? g : null;

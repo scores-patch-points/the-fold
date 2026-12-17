@@ -153,3 +153,8 @@ test("2026-10-07 E2E: a decisive own word flips the thread, never inherits over 
   assert.equal(detectLang("Why did he die poor?", { prior: "de" }).lang, "en");
   assert.equal(detectLang("Pourquoi est-ce arrivé ?").lang, "fr");
 });
+
+test("REGRESSION: a word nobody has seen costs every candidate the same: 'When did Einstein die?' is not Afrikaans ('die' is its article; it knows neither 'when' nor 'did')", () => {
+  for (const t of ["When did Einstein die?", "Where did Einstein die?", "When did Heidegger die?"]) { const d = detectLang(t); assert.ok(!d.confident || d.lang === "en", t + " -> " + d.lang); }
+  for (const [l, t] of [["af", "Waar is die naaste hospitaal?"], ["de", "Wo ist die nächste Apotheke?"], ["nl", "Wie heeft die brief geschreven?"]]) assert.equal(lang(t), l, t);
+});
