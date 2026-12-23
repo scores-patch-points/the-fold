@@ -13,6 +13,13 @@ Fold has always implied: **models are organs, the chat is the mouth, and
 nothing raw leaves the trust domain.** The model runs *in the tab*
 (WebLLM on WebGPU); Heimdall is embedded in the same server as the page.
 
+## No wrong door
+Every repo of the Fold is a door into the whole: there is **no wrong door**. Whichever one you land in, these two answers are the same. The map: https://github.com/scores-patch-points/scores-patch-points.
+- **To read a text:** there is one reader, Pāṇini: `readDocument` in `reader/reading.js` of [Panini](https://github.com/scores-patch-points/Panini). It turns a text into EOT, with kāraka roles and referents. It refuses to read unless the hyperlexicon answers: get the hyperlexicon running, never switch it off. No other repo owns a reader, and any other way of reading you find is old.
+- **To install and start everything:** install Elinor, from [scores-patch-points/elinor](https://github.com/scores-patch-points/elinor) (private: ask for access), and follow its README. Do not put the parts together by hand. The parts stand alone, write to one shared log, Pharos, and do not call each other; an Elinor instance joins them.
+
+**Here** is the chat, a surface. It owns no reader. `bin/sync.mjs` below fetches what the chat stands on; it does not install Elinor.
+
 ## The chat (this repository holds all of it)
 
 How the chat works lives here and nowhere else: the engine in [`chat/`](chat/), its screen in [`surface/`](surface/), and
