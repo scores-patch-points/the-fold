@@ -27,6 +27,17 @@ export function escalateTo(message, rows) {
   return { layer: "local", why: "reasoning_or_wording" };
 }
 
+/** chooseModel({ message, rows, current, remote, remoteAvailable }) -> { model, layer, why }: the call site's one decision, pure.
+ *  A turn already naming the remote model stays there; a local model is kept unless escalateTo says frontier AND the caller says the remote is
+ *  available (the privacy door allows it and the listing holds it). Nothing here calls anything. */
+export function chooseModel({ message, rows, current, remote = null, remoteAvailable = false }) {
+  if (current && remote && String(current) === String(remote)) return { model: current, layer: "frontier", why: "named" };
+  const want = escalateTo(message, rows);
+  if (want.layer !== "frontier") return { model: current, layer: "local", why: want.why };
+  if (remoteAvailable && remote) return { model: remote, layer: "frontier", why: want.why };
+  return { model: current, layer: "local", why: "frontier_unavailable", want: want.why };
+}
+
 /** minimalBrief(message, told, { rowsOf }) -> { message, told }: the smallest thing to hand the frontier. ONLY the told sentences that share a name
  *  with the message go over. An unresolved pronoun gets NOTHING personal, never everything (a last-N fallback would drag unrelated PII). */
 export function minimalBrief(message, told, { rowsOf = null } = {}) {
@@ -42,7 +53,7 @@ export function minimalBrief(message, told, { rowsOf = null } = {}) {
 // — ANONYMIZE: lint ALL PII, hand only the bare relational skeleton. The karakas+ ARE the structure that is kept: the predicate and the roles
 // stay exactly as told; only the beings that fill them are replaced by opaque IDs. The key never leaves the machine. The reply is
 // de-anonymized BEFORE it is ingested, so the local graph stays in real names and Penelope still judges real claims.
-const OPAQUES = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const OPAQUES = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((l) => `NAME_${l}`);   // a plain article ("A") is never mistaken for a placeholder on the way back
 
 /** anonymizeBrief(sentences, { rowsOf, names }) -> { brief: [strings with A/B/...], key: { A: realName, ... } }.
  *  Names come from the reader's PROPN tags AND from `names` (the cast's known referents): the reader mistags unusual names ("Anabel" -> DET),

@@ -4,9 +4,11 @@
 // gave, no claim about the person or their people that they did not tell. What a check refuses is dropped; if nothing is left the chat's own reply stands.
 // What kind of reply a message calls for is read off its marks; where they do not settle it the model's guess steers (a thought, never a claim).
 //   TYPED GAP: a plain general statement with no name and no number ("cats hate water") passes: it is marked as the model's talk, not checked.
-import { chat, modelName, BUDGET } from "./models.mjs";
+import { chat, modelName, BUDGET, withModel } from "./models.mjs";
 import { isRemote, modelIs, REMOTE } from "./remote-model.mjs";
-import { minimalBrief } from "./prompt-stack.mjs";
+import { minimalBrief, chooseModel, escalateTo } from "./prompt-stack.mjs";
+import { createTaint, gradeRequest } from "../fold-chat-seal.js";
+import { createDeid } from "../fold-chat-deid.js";
 
 const low = (r) => String(r?.lemma ?? r?.form ?? "").toLowerCase();
 const feats = (r) => String(r?.feats ?? "").split("|");
@@ -170,30 +172,86 @@ export function bearsOn(rows, history = [], told = []) {
   return { history: follows ? history.slice(-1) : [], told: [] };
 }
 
+/** the remote is only asked when the person's privacy door lets it be and its own listing holds the one remote model (opencode.available). */
+async function frontierAvailable() {
+  if (process.env.FOLD_REMOTE === "0") return { ok: false, why: "the remote model is switched off (FOLD_REMOTE=0)" };
+  try { const O = await import("./opencode.mjs"); return await O.available(); } catch (e) { return { ok: false, why: String(e?.message ?? e).slice(0, 80) }; }
+}
+
+/** chosenModel(message, rows, current) -> { model, layer, why }: the escalation call site. The message is read off the reader's marks (escalateTo);
+ *  only a frontier message, with the remote available, leaves the local model. Injected `available` is for a caller that has already asked the door. */
+export async function chosenModel(message, rows, current = modelName(), { available = frontierAvailable } = {}) {
+  const want = escalateTo(message, rows);
+  if (want.layer !== "frontier" || isRemote(current)) return chooseModel({ message, rows, current, remote: REMOTE.name, remoteAvailable: isRemote(current) });
+  const a = await available();
+  return chooseModel({ message, rows, current, remote: REMOTE.name, remoteAvailable: !!a.ok });
+}
+
 /** talk({ message, shape, history: [{ you, it }], told: [sentences], names, rowsOf, split, persona, onPart }) -> { ok, text, refused: [{ text, why }], model } */
-export async function talk({ message, shape, history = [], told = [], names = new Set(), rowsOf, split, persona = null, onPart = null, generate = chat, language = null, found = null, window = 8 }) {
-  const model = modelName(); if (!model) return { ok: false, why: "no model" };
-  if (shape === "chat") return chatTalk({ message, model, history, told, persona, onPart, generate, language, found, window, rowsOf });
+export async function talk({ message, shape, history = [], told = [], names = new Set(), rowsOf, split, persona = null, onPart = null, generate = chat, language = null, found = null, window = 8, available = frontierAvailable }) {
+  if (!modelName()) return { ok: false, why: "no model" };
+  if (shape === "chat") return chatTalk({ message, model: modelName(), history, told, persona, onPart, generate, language, found, window, rowsOf });
+  // the call site of the escalation spine: a message the local layer cannot settle goes to the frontier when the remote is available.
+  const pick = await chosenModel(message, rowsOf ? rowsOf(message) ?? [] : [], modelName(), { available });
   const given = shape === "make" ? { history, told } : bearsOn(rowsOf(message) ?? [], history, told);   // `told` and `history` whole still say which names and figures are the person's own (below)
-  const briefTold = isRemote(model) && rowsOf ? minimalBrief(message, told, { rowsOf }).told : null;   // the frontier is the only layer that leaves the machine: it is handed the smallest thing that answers, not the window
-  const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, (briefTold ?? given.told.slice(-8)).length ? `What the person has told you in this chat:\n${(briefTold ?? given.told.slice(-8)).map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social, language ? `Reply in ${language}.` : null].filter(Boolean).join("\n\n");
-  const turns = given.history.slice(-4).flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]);
-  // the instructions go with the person's words: not every small model takes a system message of its own. The one remote model does, and Gary's question-last rule is that the person's own message is the final turn,
-  // verbatim, never wrapped in a directive about itself, so it is handed a system message and then the person's words as they were said.
-  const messages = isRemote(model) ? [{ role: "system", content: system }, ...turns, { role: "user", content: message }] : [...turns, { role: "user", content: `${system}\n\nThe person says: ${message}` }];
-  let draft;
-  try { draft = await generate(messages, { temperature: shape === "make" ? 0.5 : 0.4, maxTokens: shape === "make" ? 320 : shape === "told" || shape === "social" ? 90 : 240, seed: 7 }); }
-  catch (e) { return { ok: false, why: String(e?.message ?? e).slice(0, 120) }; }
+  const localTold = given.told.slice(-8), briefTold = rowsOf ? minimalBrief(message, told, { rowsOf }).told.map((t) => (typeof t === "string" ? t : t?.text ?? "")) : null, hist = given.history.slice(-4);
   const said = new Set([message, ...told, ...history.map((h) => h.you)].join(" ").toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean));   // regex-ok: letters and digits apart, any script
-  const refused = [], out = [];
-  for (const p of pieces(draft, split)) {
-    if (!p.parts.length) { out.push(""); continue; }
-    const kept = p.parts.filter((s) => { const why = bare(s) === bare(message) && !(shape === "about-me" && s.trim().endsWith("?")) ? "your own words said back" : refusal(rowsOf(s) ?? [], { said, names, shape, universal: !!language }); if (why) refused.push({ text: s, why }); return !why; });
-    if (kept.length) { const line = `${p.bullet}${kept.join(" ").trim()}`; out.push(line); onPart?.(line); }
+  const ask = { temperature: shape === "make" ? 0.5 : 0.4, maxTokens: shape === "make" ? 320 : shape === "told" || shape === "social" ? 90 : 240, seed: 7 };
+
+  const judge = (draft, model, extra = {}) => {
+    const refused = [], out = [];
+    for (const p of pieces(draft, split)) {
+      if (!p.parts.length) { out.push(""); continue; }
+      const kept = p.parts.filter((s) => { const why = bare(s) === bare(message) && !(shape === "about-me" && s.trim().endsWith("?")) ? "your own words said back" : refusal(rowsOf(s) ?? [], { said, names, shape, universal: !!language }); if (why) refused.push({ text: s, why }); return !why; });
+      if (kept.length) { const line = `${p.bullet}${kept.join(" ").trim()}`; out.push(line); onPart?.(line); }
+    }
+    let text = out.join("\n").trim();
+    while (text.includes("\n\n\n")) text = text.split("\n\n\n").join("\n\n");
+    return text ? { ok: true, text, refused, model, ...extra } : { ok: false, why: "nothing it said could be shown", refused, model, ...extra };
+  };
+
+  /** one model's try. The frontier is handed the message and the brief with every name the reader marks replaced by an opaque id (the key stays
+   *  here); the outbound request is graded before it is sent and any leak is held back; the reply is put back into real names before the checks read it. */
+  const attempt = async (model) => {
+    if (isRemote(model) && !rowsOf) return { ok: false, why: "the frontier is not handed the message without the reader's names masked", model };
+    if (!isRemote(model)) {
+      // the local path is unchanged: a small model on this computer, the instructions with the person's words as they always were
+      const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, localTold.length ? `What the person has told you in this chat:\n${localTold.map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social, language ? `Reply in ${language}.` : null].filter(Boolean).join("\n\n");
+      const turns = hist.flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]);
+      const messages = [...turns, { role: "user", content: `${system}\n\nThe person says: ${message}` }];
+      let draft;
+      try { draft = await (model === modelName() ? generate(messages, ask) : withModel(model, () => generate(messages, ask))); }
+      catch (e) { return { ok: false, why: String(e?.message ?? e).slice(0, 120), model }; }
+      return judge(draft, model);
+    }
+    // the frontier: every name the reader marks (and every private detail the masker knows) is replaced with a per-turn id, and the key stays here
+    const texts = [message, ...(briefTold ?? []), ...hist.flatMap((h) => [String(h.you ?? ""), String(h.it ?? "")])], toldN = (briefTold ?? []).length;
+    const taint = createTaint();
+    for (const t of texts) for (const r of rowsOf(t) ?? []) if (r?.upos === "PROPN") taint.add(r.form, "name");
+    for (const n of names) taint.add(String(n), "name");
+    const deid = createDeid({ taint }), masked = deid.maskAll(texts);
+    const outMessage = masked[0], outTold = masked.slice(1, 1 + toldN), rest = masked.slice(1 + toldN);
+    const outHist = hist.map((h, i) => ({ ...h, you: rest[i * 2] ?? "", it: rest[i * 2 + 1] ?? "" }));
+    const system = [SYSTEM(model), persona?.instructions?.length ? `Manner to keep: ${persona.instructions.slice(0, 3).join(" ")}` : null, outTold.length ? `What the person has told you in this chat:\n${outTold.map((t) => `- ${t}`).join("\n")}` : null, ASK[shape] ?? ASK.social, language ? `Reply in ${language}.` : null].filter(Boolean).join("\n\n");
+    const turns = outHist.flatMap((h) => [{ role: "user", content: h.you }, { role: "assistant", content: h.it }]).filter((m) => String(m.content).trim());
+    const outbound = [{ role: "system", content: system }, ...turns, { role: "user", content: outMessage }];
+    const segments = outbound.map((m) => ({ role: m.role, provenance: m.role === "system" ? "template" : "masked", chars: String(m.content ?? "").length }));
+    const grade = gradeRequest({ messages: outbound, segments, gate: true }, { taint });
+    const sealed = { level: grade.level, leaks: grade.leaks.length, masked: deid.stats().count };
+    if (grade.leaks.length || grade.level === "gate") return { ok: false, why: `the outbound grade held this back (${grade.level}${grade.leaks.length ? `, ${grade.leaks.length} leak(s)` : ""})`, model, grade: sealed };
+    let draft;
+    try { draft = await withModel(model, () => generate(outbound, ask)); }
+    catch (e) { return { ok: false, why: String(e?.message ?? e).slice(0, 120), model, grade: sealed }; }
+    return judge(deid.unmask(draft), model, { grade: sealed });
+  };
+
+  let res = await attempt(pick.model);
+  // evidence: the local layer produced nothing usable (or failed): ask the frontier if the person has let it be asked.
+  if (!res.ok && pick.layer === "local" && !isRemote(pick.model) && pick.why !== "frontier_unavailable") {
+    const a = await available();
+    if (a.ok) { const second = await attempt(REMOTE.name); if (second.ok) return { ...second, layer: "frontier", why: "local_failed" }; }
   }
-  let text = out.join("\n").trim();
-  while (text.includes("\n\n\n")) text = text.split("\n\n\n").join("\n\n");
-  return text ? { ok: true, text, refused, model } : { ok: false, why: "nothing it said could be shown", refused, model };
+  return { ...res, layer: pick.layer, why: res.why ?? pick.why };
 }
 
 /** what the chat's own look at a message produced, when it produced something that stands on a source: a computation, the clock, a correction of the record, or words with a source behind them. → { text, from: [labels] } | null.
