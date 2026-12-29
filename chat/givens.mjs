@@ -78,7 +78,7 @@ const GREGORIAN = "Q1985727";
 const isGregorian = (c) => String(c.mainsnak?.datavalue?.value?.calendarmodel ?? GREGORIAN).endsWith(GREGORIAN);
 export const kept = (claims, p) => { let all = (claims?.[p] ?? []).filter((c) => c.rank !== "deprecated" && c.mainsnak?.datavalue); if (all.some((c) => c.mainsnak.datavalue.type === "time" && isGregorian(c))) all = all.filter(isGregorian); const pref = all.filter((c) => c.rank === "preferred"); return pref.length ? pref : all; };
 /** the languages a Wikidata name is read in, in order: English, then `mul` (the label an item carries when its name is the same in every language). ONE declaration: the reader below, the relation door and the
- *  office-holder door's query service all read it (found 2026-12-09: that door asked for "en" alone, so an item named only in `mul` came back as its own id: "President of India is Q131302672"). */
+ *  query service all read it (found 2026-12-09: a door since removed asked for "en" alone, so an item named only in `mul` came back as its own id: "President of India is Q131302672"). */
 export const NAME_LANGUAGES = Object.freeze(["en", "mul"]);
 /** the name an entity carries, or null: an id is not a name, and a caller that has none says so rather than say the id */
 export const labelOf = (e) => { for (const l of NAME_LANGUAGES) { const v = e?.labels?.[l]?.value; if (v) return v; } return null; };

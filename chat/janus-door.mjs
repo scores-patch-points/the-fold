@@ -28,7 +28,7 @@ export async function mountJanus({ dir, log = "fold-demo" } = {}) {
     const door = await openDoor({ log, ...(dir ? { dir } : {}) });
     if (!door.on) return off(`janus's own pharos door is off: ${door.why}`);
     // THE FAMILY WORDS ARE A PRIOR, AND PRIORS MOVED (found 2026-12-07): they were looked for only inside the janus checkout, so with the data in the shared priors home the rules were silently none
-    // and "who is Bertrand's mother?" fell through to the office-holder lookup. Looked for where priors live; still missing is SAID (nexus rule 2), never a quiet "open".
+    // and "who is Bertrand's mother?" fell through to a lookup of the wrong kind. Looked for where priors live; still missing is SAID (nexus rule 2), never a quiet "open".
     const lexAt = [process.env.KHORA_PRIORS_DIR, path.join(home, "priors")].filter(Boolean).map((d) => path.join(d, "kin-lexicon.json"));
     const lexPath = lexAt.find((f) => fs.existsSync(f));
     const lexicon = lexPath ? JSON.parse(fs.readFileSync(lexPath, "utf8")) : null;

@@ -13,7 +13,6 @@
 import { weaveOne } from "./record.mjs";
 import { kinRuleOf } from "./janus-lint.mjs";
 import { given, kept, labelOf } from "./givens.mjs";
-import { officeHolder } from "./office-holder.mjs";
 import { readWhen } from "./when-ask.mjs";
 import { readScript, SANSCRIPT } from "./script-ask.mjs";
 import { releasedOf } from "./organs.mjs";
@@ -79,9 +78,6 @@ export function makeDoors({ corpus = null, know = null, janus = null, now = () =
         const line = `${e.label ?? name}: ${e.description}.`;
         host.setQid([e.label, name, ...String(e.label ?? "").split(" ")], e.id);
         return { ok: true, text: line, introduce: { text: line, source: "Wikidata" }, cites: [given("Wikidata", { id: e.id, url: e.id ? `${WIKIDATA.page}${e.id}` : null, quote: line })], data: { id: e.id, label: e.label, candidates: (e.candidates ?? []).slice(0, 10) } }; } },
-    { name: "officeholder", about: "who holds an office now, by what it is called (Wikidata: the person whose position-held statement for it has a start and no end), with the start date and the other offices of that name", usage: "/officeholder <office>", example: "Who is the president?", working: (a) => `Looking up who holds the office of ${typeof a === "string" ? a : a?.description} on Wikidata…`, fills: ["unknown_description"], needs: "network", status: () => net(),
-      async run({ args }, host) { const a = typeof args === "object" && args ? args : { description: args }, desc = String(a.description ?? "").trim(); if (!desc) return { ok: false, gap: "needs_argument", text: "Which office?" };
-        const r = await officeHolder(desc, { getJson, now: now(), places: a.places ?? [], context: a.context ?? [] }); if (r.ok && r.holder) host?.setQid?.([r.holder.label, ...String(r.holder.label).split(" ")], r.holder.id); return r; } },
     { name: "wiki", about: "read the opening of a Wikipedia article into the thread (as Wikipedia's words), so questions can be answered from it with its sentences", usage: "/wiki <title>", example: "Tell me about Lethal Weapon", working: (a) => `Reading Wikipedia's article on ${a}…`, fills: ["unknown_referent"], needs: "network", status: () => net(),
       async run({ args }, host) { const title = String(args ?? "").trim(); if (!title) return { ok: false, gap: "needs_argument", text: "Which article?" };
         const j = await getJson(`https://en.wikipedia.org/w/api.php?${q({ action: "query", prop: "extracts", explaintext: "1", exsectionformat: "wiki", redirects: "1", titles: title, format: "json", origin: "*" })}`);

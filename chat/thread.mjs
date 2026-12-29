@@ -1021,7 +1021,6 @@ export async function makeThread({ hl, know = null, now = () => new Date(), janu
           const fillers = doors.fillers("unknown_description");
           for (const dn of fillers) {
             const out = lastOut = await callDoor(dn, { description: desc, places, context }); trace.push({ step: "description_gap", door: dn, description: desc, places, ok: out.ok, gap: out.gap ?? null, basis: out.basis ?? null });
-            if (!out.ok && out.gap === "no_such_office_there") return done({ type: "identity", handled: false, gap: out.gap, text: out.text, cites: [], detail: { title: "How I read the question", rows: [{ rung: "you asked", where: q, verdict: `a person asked for by description: “${desc}” of ${places.join(" or ")}` }, ...(out.trail ?? [])] } });
             if (!out.ok) continue;
             noteRef(askSig(), { door: dn, name: desc, label: String(out.text ?? "").slice(0, 80), id: out.data?.id ?? out.data?.holder ?? null, claim: null, orders: [], candidates: [] });
             if (out.asks) asked = { kind: "describe", question: q, rows: qRows, description: desc };

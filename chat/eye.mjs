@@ -8,7 +8,7 @@ import { modelName } from "./models.mjs";
 
 // the doors a name can be handed to as it is; others take their own shapes and are only voted on, never swapped in
 const BY_NAME = new Set(["person", "wiki", "search"]);
-const VOTABLE = ["person", "officeholder", "define", "wiki", "search", "relation", "life"];
+const VOTABLE = ["person", "define", "wiki", "search", "relation", "life"];
 let LOADED = null;
 async function load(dir) {
   process.env.PHAROS_LIB ??= pathToFileURL(path.join(process.env.PHAROS_REPO ?? process.env.PHAROS_HOME, "lib", "pharos.mjs")).href;
